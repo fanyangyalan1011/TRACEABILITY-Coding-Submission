@@ -1,0 +1,93 @@
+<!doctype html><html lang="en" translate="no"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TRACEABILITY</title><link rel="stylesheet" href="/style.css"></head><body>
+<canvas id="thoughtCanvas" aria-hidden="true"></canvas>
+<section class="landing" aria-labelledby="landing-title">
+<h1 id="landing-title">TRACEABILITY</h1>
+<a class="landing-scroll" href="#explore" aria-label="Scroll to the archive">↓</a>
+<button id="thoughtToggle" class="quiet" type="button">Pause motion</button>
+</section>
+<section id="explore" aria-label="Choose how to begin">
+<div id="expression" class="nebula-choices" role="group" aria-label="Choose an input">
+  <button type="button" class="nebula-choice" id="wordmode" aria-expanded="false" aria-controls="wordpanel">
+    <canvas id="wordNebula" aria-hidden="true"></canvas>
+    <span>01 / Write something</span>
+  </button>
+  <button type="button" class="nebula-choice" id="movemode" aria-expanded="false" aria-controls="movepanel">
+    <canvas id="moveNebula" aria-hidden="true"></canvas>
+    <span>02 / Move something</span>
+  </button>
+</div>
+</section>
+<header id="workflowHeader" hidden><a class="brand" href="/">TRACEABILITY</a><nav><a href="#expression">01 Expression</a><a href="#archive">02 Echoes</a><a href="#print">03 Print</a><a href="#studio">04 Spatial memory</a></nav><button id="connect" class="quiet">Connect Blender ↗</button></header>
+<main id="workflow" hidden>
+<section class="expression">
+<p class="expression-intro">Turn a thought or gesture into a print using works from the V&amp;A, Tate and Met.</p>
+<span id="counts" class="tiny" hidden></span>
+<div id="wordpanel" class="input-panel" hidden tabindex="-1"><form id="searchform"><label for="query">Leave a thought here.</label><div class="queryrow"><input id="query" value="I miss you" placeholder="A word, a sentence, a feeling…" autocomplete="off"><button id="search" type="submit">Find its echoes ↗</button></div></form><label class="check"><input id="localInterpretation" type="checkbox" checked> Interpret words with Ollama</label><div class="presets"><button data-query="I miss you">I miss you</button><button data-query="Hug you">Hug you</button><button data-query="a person reaching out">Reach for someone</button><button data-query="two people holding hands">Hold my hand</button><button data-query="a lonely person">A quiet absence</button></div><button type="button" id="wordPrint" class="mode-print" disabled>Generate from words ↘</button></div>
+<div id="movepanel" class="input-panel" hidden tabindex="-1"><div class="movementstage"><div class="bodyfield"><canvas id="field" aria-label="Movement constellation"></canvas><video id="camera" autoplay playsinline muted hidden></video><span class="fieldlabel" id="fieldlabel">A body can speak before words.</span><span class="recording" id="recording" hidden></span></div><div class="movementinstructions"><p class="eyebrow">MAKE A GESTURE, FIND AN AFFINITY</p><h2>Let the body<br><em>leave a sentence.</em></h2><p>Reach, fold inward, open your arms, or hold still. One person, shoulders and hands in view.</p><div class="motionbuttons"><button id="cameraStart">Use camera ↗</button><button id="capture" disabled>Capture six seconds</button><button id="cameraStop" class="quiet" hidden>Close camera</button><label class="importlabel">Import a movement<input id="motionfile" type="file" accept="video/*"></label></div><label class="check"><input id="usewords" type="checkbox"> Weave in the words from the writing panel</label><p id="motionstatus" class="status" role="status">The gesture is interpreted as an artistic association, not a reading of your inner feelings.</p><p class="tiny">Frames are analysed temporarily on this computer. No sound or capture is saved.</p></div></div><details id="movementArchive" class="movement-archive">
+<summary>Explore recorded movements</summary>
+<form id="archiveSearch"><label for="archiveQuery">Search the movement archive</label>
+<div class="queryrow"><input id="archiveQuery" placeholder="Try reach or fold" autocomplete="off"><button type="submit">Search</button></div></form>
+<p id="archiveStatus" class="status" role="status"></p>
+<div id="archiveClips"></div>
+<div id="archiveFallback" hidden>
+<button type="button" class="quiet" id="recordArchiveMovement">Go to live capture ↑</button>
+<a class="entry" href="#archive">See related museum images ↓</a>
+</div>
+</details><div id="movementreading" hidden><span class="eyebrow">THE GESTURE LEFT THIS TRACE</span><div class="reading"><strong id="mood"></strong><span id="gesture"></span><span id="energy"></span><button id="searchmovement" class="quiet">Find echoes again ↗</button></div><button type="button" id="motionPrint" class="mode-print" disabled>Generate from movement ↘</button></div></div>
+<details id="expressionFilters" class="filters" hidden><summary>Fine-tune the echoes <span>collection / affinity / closeness</span></summary><div class="filterrow"><label>Collection<select id="source"><option value="all">All collections</option></select></label><label>Visual affinity<select id="label"><option value="all">Any affinity</option></select></label><label>Minimum closeness <output id="thresholdValue">0.00</output><input id="threshold" type="range" min="0" max="0.4" value="0" step="0.01"></label></div></details><input id="kind" type="hidden" value="image"></section>
+<div class="workspace" id="expressionWorkspace" hidden><section class="archive" id="archive"><div class="sectiontop"><div><p class="eyebrow">02 / THE ARCHIVE ANSWERS</p><h2>Visual echoes</h2></div><span id="resultcount">Finding traces…</span></div><p id="querynote" class="tiny"></p><div id="results" class="grid" aria-live="polite"></div><button id="more" class="quiet" hidden>Let more echoes appear ↓</button></section>
+<div class="workspace-right"><section id="print" class="print-workbench">
+<div><p class="eyebrow">03 / PRINT WORKBENCH</p><h2>Layer the traces.</h2>
+<p>Choose up to six search results. Their contours are layered from light grey to deep ink.</p>
+<p id="printInput" class="tiny"></p><div id="printSources" class="print-sources"></div>
+<div class="print-actions"><button id="generatePrint" disabled>Generate print</button><a id="downloadPrint" class="entry" download="line-impression.png" hidden>Download PNG ↓</a><a id="continueSpatial" class="entry" href="#studio" hidden>Continue to Spatial Memory ↓</a></div>
+<p id="printStatus" class="status" role="status"></p></div>
+<div class="print-preview"><p id="printPlaceholder">Your print will appear here.</p><img id="generatedPrint" alt="Generated line impression" hidden></div>
+</section><aside id="studio" class="studio"><div class="sectiontop"><div><p class="eyebrow">04 / SPATIAL MEMORY</p><h2>Follow a line.</h2></div></div>
+<div id="spatialEmpty"><p>Generate a print in Step 03 to begin.</p><a class="entry" href="#print">Go to Print Workbench ↑</a></div>
+<div id="spatialReady" hidden>
+  <div class="spatial-source">
+    <img id="spatialPreview" alt="Current print from Step 03">
+    <div><strong>Current print from Step 03</strong><p id="spatialInput" class="tiny"></p></div>
+  </div>
+  <p>From the front, the contours align as the print. Follow the narrow spiral through the dense colour layers and emerge on another side.</p>
+  <div class="trace-controls">
+    <label for="traceWalk">Along the path <input id="traceWalk" type="range" min="0" max="100" value="0"></label>
+    <button id="tracePath" class="quiet" type="button">Path view</button>
+    <button id="traceOverview" class="quiet" type="button">Overview</button>
+    <button id="traceAcross" class="quiet" type="button">Across layers</button>
+  </div>
+  <canvas id="traceSpace" aria-label="Three-dimensional view of the path and artwork contours"></canvas>
+  <p class="tiny">Drag to look around. Use the slider to move along the path. Select a source to isolate its contours.</p>
+  <div id="traceSources" class="trace-sources" aria-label="Artwork sources"></div>
+  <div class="print-actions">
+    <button id="traceMovie" type="button">Tracing Memories</button>
+    <a id="traceMovieDownload" class="entry" hidden>Download Tracing Memories ↓</a>
+  </div>
+  <p id="traceMovieStatus" class="status" role="status"></p>
+  <video id="traceMoviePlayer" controls playsinline hidden aria-label="Tracing Memories video"></video>
+  <div class="print-actions">
+    <button id="sendSpatial" disabled>Send to Blender ↗</button>
+    <button id="viewMemories" class="quiet" disabled>View Memories ↗</button>
+    <button id="exportSpatial" class="quiet" disabled>Download .blend ↓</button>
+  </div>
+  <div id="spatialViews" class="print-actions" hidden>
+    <button id="spatialEntrance" class="quiet">Entrance in Blender</button>
+    <button id="spatialInside" class="quiet">Inside in Blender</button>
+    <button id="spatialExit" class="quiet">Exit in Blender</button>
+    <button id="spatialFront" class="quiet">Overview in Blender</button>
+    <button id="spatialSide" class="quiet">Across layers in Blender</button>
+  </div>
+</div>
+<p id="spatialStatus" class="status" role="status"></p>
+<details id="fragmentTools" class="fragment-tools"><summary>Catalogue fragment tools · SAM / MCP</summary><button id="study" class="quiet wide">Return to the original study</button><div id="selection"></div><div id="analysis" hidden><h3>Keep only a trace.</h3><p class="tiny">Separate the image into regions. Choose what stays and what disappears.</p><button id="analyze" class="quiet wide">Find fragments · SAM</button><p id="analysisstatus" class="status" role="status"></p><div id="analysisviews"></div><div id="fragments" class="fragments"></div></div><div class="translation"><h3>Between here and there.</h3><label class="sliderlabel">Distance <output id="gapValue">1.40</output><input id="gap" type="range" min="0.2" max="4" step="0.1" value="1.4"></label><label class="sliderlabel">Trace weight <output id="strokeValue">0.012</output><input id="stroke" type="range" min="0.004" max="0.06" step="0.002" value="0.012"></label><label class="sliderlabel">Drift <output id="scatterValue">1.0</output><input id="scatter" type="range" min="0" max="3" step="0.1" value="1"></label><label class="check"><input id="live" type="checkbox" checked> Let Blender follow these changes</label><button id="send" class="wide" disabled>Send into space ↗</button><button id="save" class="quiet wide" disabled>Keep this spatial memory</button><p id="bridgestatus" class="status" role="status">Open Blender with its MCP bridge running.</p></div></details></aside></div></div><footer><div><span class="brand">TRACEABILITY</span><p>Words and gestures become visual affinities.<br>Fragments become a space between things.</p></div><details><summary>About this study / references</summary><p>Movement is measured through human keypoints and changes over time. An explicit artistic mapping suggests qualities such as openness, tenderness, longing or stillness. These are interpretive search directions, not detected emotions. CLIP compares those directions and observed body appearance with museum images. SAM regions and Blender remain editable by the participant.</p><p>Literature informs the project and is separate from the image archive.</p><a href="/reference" target="_blank">Kinesthesia, Tactility, Affectivity ↗</a></details><span class="tiny">CLIP · YOLO pose · SAM · Blender MCP</span></footer></main><dialog id="memoriesDialog" aria-labelledby="memoriesTitle">
+  <header><h2 id="memoriesTitle">View Memories</h2><button id="closeMemories" class="quiet" type="button">Back to studio</button></header>
+  <p id="memoriesStatus" role="status"></p>
+  <div class="trace-controls">
+    <button id="memoriesPath" class="quiet" type="button" aria-pressed="true">Follow the arrows</button>
+    <button id="memoriesOrbit" class="quiet" type="button" aria-pressed="false">Orbit model</button>
+    <label for="memoriesWalk">Along the path <input id="memoriesWalk" type="range" min="0" max="100" value="13"></label>
+  </div>
+  <canvas id="memoriesCanvas" tabindex="0" aria-label="Blender model. Drag to look around. Arrow keys move along the path."></canvas>
+  <p class="tiny">Drag to look around. Drag the slider or use the arrow keys to follow the trail. Scroll to zoom in orbit view.</p>
+</dialog><div id="toast" role="alert" hidden></div><script src="/trace-space.js"></script><script src="/app.js"></script></body></html>

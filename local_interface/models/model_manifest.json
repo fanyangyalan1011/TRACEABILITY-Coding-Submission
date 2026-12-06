@@ -1,0 +1,41 @@
+{
+  "clip_model": "openai/clip-vit-large-patch14",
+  "embedding_shape": [
+    936,
+    768
+  ],
+  "device_used": "cpu",
+  "clip_label_prompts": {
+    "body": "an artwork depicting a human body or figure",
+    "portrait": "an artwork depicting a face or portrait",
+    "embrace": "two people embracing or touching",
+    "interior": "a room interior with furniture",
+    "landscape": "a landscape with rocks, trees or nature",
+    "abstract": "an abstract artwork with shapes and colours",
+    "object": "a sculpture or an isolated physical object",
+    "empty-space": "an empty space or an empty chair suggesting absence"
+  },
+  "selection_rationale": "CLIP ViT-L/14 uses a larger retrieval backbone than the earlier ViT-B/32; SAM base retains the workshop segmentation choice. YOLO26n-pose reuses the existing local checkpoint for responsive single-person gesture analysis. These choices balance local resources and quality; no universal best-checkpoint claim. Movement-to-affect mappings are explicit artistic rules, not trained emotion classification.",
+  "files": [
+    {
+      "file": "models/clip-vit-large-patch14/model.safetensors",
+      "bytes": 1710540580,
+      "sha256": "a2bf730a0c7debf160f7a6b50b3aaf3703e7e88ac73de7a314903141db026dcb"
+    },
+    {
+      "file": "models/sam_b.pt",
+      "bytes": 375042383,
+      "sha256": "ec2df62732614e57411cdcf32a23ffdf28910380d03139ee0f4fcbe91eb8c912"
+    },
+    {
+      "file": "models/yolo26n-pose.pt",
+      "bytes": 7878574,
+      "sha256": "eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9"
+    }
+  ],
+  "clip_checkpoint_revision": "32bd64288804d66eefd0ccbe215aa642df71cc41",
+  "sam_source": "Existing workshop checkpoint, verified locally; https://docs.ultralytics.com/models/sam/",
+  "blender_server_source_commit": "dbbf836ad4b1025f14a2b3b504c43903f39e0b04",
+  "pose_model": "YOLO26n-pose",
+  "movement_retrieval": "0.8 * CLIP gesture-description cosine + 0.2 * CLIP representative person-crop cosine; optional existing text query can be combined."
+}

@@ -1,0 +1,4 @@
+Official Blender Lab MCP source
+https://projects.blender.org/lab/blender_mcp
+Commit: dbbf836ad4b1025f14a2b3b504c43903f39e0b04
+Copied from the existing official installation. Source files retain their SPDX notices.

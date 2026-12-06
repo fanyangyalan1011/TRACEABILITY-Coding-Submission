@@ -1,0 +1,15 @@
+numpy>=2,<3
+pillow>=10
+opencv-python-headless>=4.10
+pandas>=2.2
+torch>=2.6
+transformers>=5.0,<6
+ultralytics>=8.4
+mcp>=1.2,<2
+docutils
+pyyaml
+pymupdf>=1.25
+beautifulsoup4>=4.12
+ebooklib>=0.19
+matplotlib>=3.9
+ipywidgets>=8

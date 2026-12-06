@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.venv/
+.runtime/
+.ipynb_checkpoints/
+/local_interface/outputs/
+/local_interface/data/
+/local_interface/models/**/*.pt
+/local_interface/models/**/*.safetensors
+/references/*.pdf
