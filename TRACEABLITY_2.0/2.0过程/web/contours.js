@@ -1,6 +1,6 @@
 const directions = [[0, -1], [1, -1], [1, 0], [1, 1],
                     [0, 1], [-1, 1], [-1, 0], [-1, -1]];
-export const paper = [244, 236, 218];
+export const paper = [248, 244, 233];
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const rgb = (data, offset) => {
   const alpha = data[offset + 3] / 255;
@@ -72,7 +72,7 @@ function printInk(data, width, height) {
     for (let x = 1; x < width - 1; x++) {
       const i = y * width + x;
       const color = rgb(data, i * 4);
-      mask[i] = Math.max(...color.map((value, c) => Math.abs(value - ground[c]))) > 33 ? 1 : 0;
+      mask[i] = Math.max(...color.map((value, c) => Math.abs(value - ground[c]))) > 46 ? 1 : 0;
     }
   }
   return mask;
@@ -213,45 +213,129 @@ function movementLayout(movement) {
   };
 }
 
+export function printCandidates(items) {
+  const all = [...new Map(items.filter(item => item.kind === 'image').map(item => [item.id, item])).values()];
+  const local = all.filter(item => item.local_image);
+  const ranked = local.length >= 5 ? local : all;
+  const picked = new Map();
+  const museums = new Set();
+  const kinds = new Set();
+  const kind = item => item.object_type || item.ml_label;
+  for (const item of ranked) {
+    if (picked.size === 5) break;
+    if (museums.has(item.source)) continue;
+    picked.set(item.id, item);
+    museums.add(item.source);
+    if (kind(item)) kinds.add(kind(item));
+  }
+  for (const item of ranked) {
+    if (picked.size === 5) break;
+    if (!kind(item) || kinds.has(kind(item))) continue;
+    picked.set(item.id, item);
+    kinds.add(kind(item));
+  }
+  for (const item of [...ranked, ...all]) {
+    if (!picked.has(item.id)) picked.set(item.id, item);
+  }
+  return [...picked.values()];
+}
+
+const printWidth = 1500;
+const printHeight = 1740;
+
+function impression(ctx, plate, placement, treatment) {
+  const {x, y, size, angle, mirror, crop} = placement;
+  const {width, opacity, accents, ink} = treatment;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(mirror, 1);
+  ctx.rotate(angle);
+  for (const [i, {points}] of plate.strokes.entries()) {
+    if (crop) {
+      const [mx, my] = points[Math.floor(points.length / 2)];
+      if (Math.hypot(mx - crop.x, my - crop.y) > crop.radius) continue;
+    }
+    const accent = accents > 0 && (i * 7) % 13 < accents;
+    ctx.strokeStyle = accent ? plate.color : ink;
+    ctx.globalAlpha = accent ? Math.min(.94, opacity * 1.27) : opacity;
+    ctx.lineWidth = accent ? width * 1.12 : width;
+    ctx.beginPath();
+    ctx.moveTo(points[0][0] * size, points[0][1] * size);
+    for (const [px, py] of points.slice(1)) ctx.lineTo(px * size, py * size);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function registeredPair(ctx, plate, placement, treatment, drift) {
+  impression(ctx, plate, {...placement, mirror:1}, treatment);
+  impression(ctx, plate, {...placement, x:printWidth - placement.x + drift,
+    y:placement.y + drift * .34, mirror:-1}, treatment);
+}
+
 export async function compose(artworks, movement = null) {
   const {tilt, spread} = movementLayout(movement);
   const canvas = document.createElement('canvas');
-  canvas.width = 1040;
-  canvas.height = 920;
+  canvas.width = printWidth;
+  canvas.height = printHeight;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = css(paper);
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, printWidth, printHeight);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const layout = [[-155, -82], [128, 52], [-83, 145], [130, -156], [-205, 142], [215, 132]];
-  const sources = [];
-  for (const [i, {art, strokes}] of artworks.entries()) {
-    const [x, y] = layout[i];
-    const hue = representative(strokes, i);
-    const isFocus = i === 0 || i === 1;
-    const color = `hsl(${hue} 62% ${isFocus ? 33 : 40}%)`;
-    sources.push({...art, color});
-    ctx.save();
-    ctx.translate(canvas.width / 2 + x * spread, canvas.height / 2 + y + x * Math.tan(tilt) * .5);
-    ctx.rotate(tilt + [-0.03, .055, -.068, .026, 0, -.045][i]);
-    const size = isFocus ? 700 : 540;
-    for (const [j, stroke] of strokes.entries()) {
-      const accent = isFocus && j % 5 < 3 || !isFocus && j % 4 === 0;
-      ctx.strokeStyle = accent ? color : '#514d47';
-      ctx.globalAlpha = accent ? (isFocus ? .88 : .65) : .47;
-      ctx.lineWidth = accent ? 4.2 : 3.15;
-      ctx.beginPath();
-      for (const [k, [px, py]] of stroke.points.entries()) {
-        if (k === 0) ctx.moveTo(px * size, py * size);
-        else ctx.lineTo(px * size, py * size);
-      }
-      ctx.stroke();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(36, 44, printWidth - 72, printHeight - 88);
+  ctx.clip();
+
+  const pick = (lo, hi) => lo + Math.random() * (hi - lo);
+  const plates = artworks.map(({art, strokes}, i) => {
+    const featured = i < 2;
+    const color = `hsl(${representative(strokes, i)} ${featured ? 56 : 39}% ${featured ? 36 : 43}%)`;
+    return {art, strokes, color, featured};
+  });
+  const bands = [.23, .50, .76];
+
+  // Two passes build a pale plate texture beneath darker, slightly off-register impressions.
+  for (const [pass, count] of [44, 31].entries()) {
+    for (let i = 0; i < count; i++) {
+      const plate = plates[i % plates.length];
+      const band = bands[i % bands.length];
+      const offset = pick(-1, 1);
+      const x = printWidth * (.292 + offset * .109 * spread);
+      const y = printHeight * (band + pick(-.105, .105)) + (x - printWidth * .3) * Math.tan(tilt);
+      const isSmall = i % 5 === 2;
+      const size = isSmall ? pick(300, 460) : pick(485, pass ? 775 : 860);
+      const angle = tilt + pick(-.72, .72) + (i % 8 === 5 ? Math.PI : 0);
+      const crop = i % 2 === 0 ? {x:pick(-.17, .17), y:pick(-.23, .23), radius:pick(.26, .44)} : null;
+      registeredPair(ctx, plate, {x, y, size, angle, crop}, {
+        width: pass ? pick(1.65, 2.55) : pick(1.03, 1.79),
+        opacity: pass ? pick(.36, .75) : pick(.15, .34),
+        accents: pass && plate.featured && i % 4 === 1 ? 3 : 0,
+        ink: pass ? '#282728' : '#494342',
+      }, pick(-32, 32));
     }
-    ctx.restore();
   }
+
+  // Larger, coherent impressions return to the surface after the finer overlapping texture.
+  for (const [i, plate] of plates.entries()) {
+    const y = [.31, .74, .48, .21, .85][i] * printHeight;
+    const x = printWidth * [.304, .337, .267, .376, .21][i];
+    registeredPair(ctx, plate, {
+      x, y, size:plate.featured ? 742 : 562,
+      angle:tilt + [-.15, .2, -.21, .29, -.05][i],
+    }, {
+      width:plate.featured ? 3.05 : 2.16,
+      opacity:plate.featured ? .86 : .67,
+      accents:plate.featured ? 8 : 3,
+      ink:'#292729',
+    }, i % 2 ? -17 : 15);
+  }
+  ctx.restore();
+
   const png = await new Promise((resolve, reject) => canvas.toBlob(
     blob => blob ? resolve(blob) : reject(new Error('Could not write the print PNG.')), 'image/png'));
-  return {png, sources};
+  return {png, sources:plates.map(({art, color}) => ({...art, color}))};
 }
 
 export function displayInk(color) {

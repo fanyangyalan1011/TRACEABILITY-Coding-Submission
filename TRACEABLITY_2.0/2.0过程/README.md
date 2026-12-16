@@ -15,7 +15,7 @@ Open [TRACEABILITY on localhost](http://127.0.0.1:8901/). If your restored data 
 ## Follow a print into the tunnel
 
 1. Use **Write something** or **Move something** to find museum works.
-2. In **Print Workbench**, select two to six results and generate a print. The first two selected results in catalogue order carry the strongest ink colours. The printed line breaks and spacing preserve the local direction and overlap of the shapes.
+2. In **Print Workbench**, generate a print from your results. The site automatically favours distinct museums and object types, and uses up to five readable images. Pale impressions stack beneath darker mirrored passes, with stronger accents from the first two works. A new print varies the positions and rotations of those impressions.
 3. Select **Continue to Spatial Memory**. The browser reads the exact PNG available via **Download PNG**, extracts its ink centrelines, and builds successive three-dimensional layers using those open strokes. The browser tunnel is available as soon as the print finishes.
 4. Select **Dive**, or focus the canvas and scroll or use the arrow keys. Drag to look around. The tunnel reuses depth bands as you advance. **Record Tracing Memories** saves a short video of the current tunnel on supported browsers.
 

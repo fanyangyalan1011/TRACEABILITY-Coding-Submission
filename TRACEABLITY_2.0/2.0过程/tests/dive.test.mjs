@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {extract, paper} from '../web/contours.js';
+import {extract, paper, printCandidates} from '../web/contours.js';
 import {StrokeReader} from '../web/camera.js';
 import {Tunnel} from '../web/tunnel.js';
 
@@ -90,4 +90,21 @@ test('continues projecting the PNG contours after recycling tunnel depth', () =>
   tunnel.depth = 180 * 100;
   tunnel.draw();
   assert.equal(drawn, first);
+});
+
+test('automatically prioritizes different museums and object types and keeps fallbacks', () => {
+  const make = (id, source, object_type, local_image = true) =>
+    ({id, source, object_type, local_image, kind: 'image'});
+  const works = [
+    make('first', 'V&A', 'chair'),
+    make('next-chair', 'V&A', 'chair'),
+    make('print', 'Tate', 'engraving'),
+    make('bowl', 'Met', 'ceramic'),
+    make('statue', 'Tate', 'sculpture'),
+    make('painting', 'Met', 'painting'),
+    make('remote', 'Tate', 'chair', false),
+  ];
+  const ranked = printCandidates([...works, works[0]]);
+  assert.deepEqual(ranked.map(work => work.id),
+    ['first', 'print', 'bowl', 'statue', 'painting', 'next-chair', 'remote']);
 });

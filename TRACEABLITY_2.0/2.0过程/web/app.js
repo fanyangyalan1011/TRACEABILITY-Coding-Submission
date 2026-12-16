@@ -1,4 +1,4 @@
-import {compose, extract, raster} from './contours.js';
+import {compose, extract, printCandidates, raster} from './contours.js';
 import {mountDive} from './dive.js';
 
 const $=id=>document.getElementById(id);let csrf='',selected=null,analysis=null,results=[],limit=24,sent=false,styleTimer,bridgeBusy=false,study,searchSeq=0,inputMode=null,movementToken=null,lastReading=null,stream=null,capturing=false;
@@ -9,7 +9,7 @@ function toast(text){$('toast').textContent=text;$('toast').hidden=false;setTime
 async function api(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Memory-Token':csrf},body:JSON.stringify(body)}:{});const d=await r.json();if(!r.ok||d?.error)throw Error(d.error||'Request failed');return d}
 const settings=()=>({gap:+$('gap').value,stroke:+$('stroke').value,scatter:+$('scatter').value});
 const motionSettings=()=>({query:$('query').value,use_words:$('usewords').checked,source:$('source').value,label:$('label').value,threshold:+$('threshold').value,limit});
-function showResults(d){$('expressionWorkspace').hidden=false;$('expressionFilters').hidden=false;results=d.items;renderPrintSources(d);$('resultcount').textContent=`${d.total} matches · ${results.length} shown`;$('querynote').textContent=d.input_mode==='movement'?`A ${d.movement.gesture.toLowerCase()} gesture suggests ${d.movement.mood.toLowerCase()}. These are artistic echoes, not detected feelings.`:(d.visual_query?`A visual reading of “${d.query}”. ${d.search_cues?.length ? `Search cues · ${d.search_cues.join(" / ")}` : "Results include catalogue matches and visual affinities."}`:'Browse selected museum images.');$('results').innerHTML=results.map((x,i)=>`<button class="card ${selected?.id===x.id?'selected':''}" data-result="${i}" aria-label="Inspect ${esc(x.title)}"><div class="imagewrap"><img src="${file(x.thumbnail||x.path)}" alt="${esc(x.title)}" loading="lazy"></div><div class="cardbody"><div class="tags"><span>${esc(x.source)}</span><span>${x.score!=null?x.score.toFixed(3):''}</span></div><h3>${esc(x.title)}</h3><p>${esc(x.creator)} ${esc(x.date)}</p></div></button>`).join('')||'<div class="empty">No echoes with these filters. Try a wider collection or lower the minimum closeness.</div>';$('more').hidden=d.total<=results.length;document.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>select(results[+b.dataset.result],true))}
+function showResults(d){$('expressionWorkspace').hidden=false;$('expressionFilters').hidden=false;results=d.items;renderPrintReading(d);$('resultcount').textContent=`${d.total} matches · ${results.length} shown`;$('querynote').textContent=d.input_mode==='movement'?`A ${d.movement.gesture.toLowerCase()} gesture suggests ${d.movement.mood.toLowerCase()}. These are artistic echoes, not detected feelings.`:(d.visual_query?`A visual reading of “${d.query}”. ${d.search_cues?.length ? `Search cues · ${d.search_cues.join(" / ")}` : "Results include catalogue matches and visual affinities."}`:'Browse selected museum images.');$('results').innerHTML=results.map((x,i)=>`<button class="card ${selected?.id===x.id?'selected':''}" data-result="${i}" aria-label="Inspect ${esc(x.title)}"><div class="imagewrap"><img src="${file(x.thumbnail||x.path)}" alt="${esc(x.title)}" loading="lazy"></div><div class="cardbody"><div class="tags"><span>${esc(x.source)}</span><span>${x.score!=null?x.score.toFixed(3):''}</span></div><h3>${esc(x.title)}</h3><p>${esc(x.creator)} ${esc(x.date)}</p></div></button>`).join('')||'<div class="empty">No echoes with these filters. Try a wider collection or lower the minimum closeness.</div>';$('more').hidden=d.total<=results.length;document.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>select(results[+b.dataset.result],true))}
 async function search(reset=true){if(inputMode==='movement'&&movementToken)return searchMovement(reset);if(reset){limit=24;clearPrintInput()}const ticket=++searchSeq;$('search').disabled=true;$('resultcount').textContent='Listening to the words…';try{const q=new URLSearchParams({query:$('query').value,source:$('source').value,kind:'image',diverse:'1',label:$('label').value,threshold:$('threshold').value,limit,interpret:$('localInterpretation').checked?'local':''});const d=await api('/api/search?'+q);if(ticket!==searchSeq)return;showResults(d)}catch(e){toast(e.message);$('resultcount').textContent='Try another expression.'}finally{if(ticket===searchSeq)$('search').disabled=false}}
 async function select(item,focus=false){selected=item;analysis=null;sent=false;$('save').disabled=true;$('analysis').hidden=false;$('send').disabled=true;$('analysisviews').innerHTML='';$('fragments').innerHTML='';$('analysisstatus').textContent='';$('analyze').disabled=false;$('selection').innerHTML=`<img class="selectedimg" src="${file(item.remote_image||item.path)}" alt="${esc(item.title)}"><h3>${esc(item.title)}</h3><p class="tiny">${esc(item.creator)} ${esc(item.date)}<br>${esc(item.source)} · ${esc(item.id)}</p>`;document.querySelectorAll('[data-result]').forEach(b=>b.classList.toggle('selected',results[+b.dataset.result].id===item.id));try{let a=await api('/api/analysis?id='+encodeURIComponent(item.id));if(a)renderAnalysis(a);else status('analysisstatus','Find its fragments, then choose which traces to keep.')}catch(e){status('analysisstatus',e.message,true)}if(focus&&window.innerWidth<760)$('studio').scrollIntoView({behavior:'smooth',block:'start'})}
 function renderAnalysis(a){analysis=a;status('analysisstatus',`${a.mask_count} regions · ${a.width} × ${a.height}px. The full frame is preserved.`);$('analysisviews').innerHTML=`<div class="twoviews"><figure style="margin:0"><img src="${file(a.edges)}" alt="Full-frame edges"><figcaption class="tiny">Contour</figcaption></figure><figure style="margin:0"><img src="${file(a.overlay)}" alt="SAM regions"><figcaption class="tiny">Regions</figcaption></figure></div>`;$('fragments').innerHTML=a.fragments.map(f=>`<label class="frag"><input type="checkbox" value="${f.id}" ${f.default_selected?'checked':''} aria-label="Include fragment ${f.id}"><img src="${file(f.path)}" alt="Fragment ${f.id}"><small>TRACE ${String(f.id+1).padStart(2,'0')}</small></label>`).join('');$('send').disabled=false}
@@ -108,7 +108,6 @@ function clearPrintInput() {
   $('spatialPreview').removeAttribute('src');
   $('spatialInput').textContent = '';
   $('printInput').textContent = '';
-  $('printSources').replaceChildren();
   $('downloadPrint').hidden = true;
   $('generatedPrint').hidden = true;
   $('generatedPrint').removeAttribute('src');
@@ -117,75 +116,55 @@ function clearPrintInput() {
   status('printStatus', '');
   syncPrintButtons();
 }
-function renderPrintSources(data) {
+function renderPrintReading(data) {
   const movement = data.input_mode === 'movement';
   const token = movement ? data.movement_token : null;
-  const sameInput = printReading && printReading.query === data.query && printReading.token === token;
-  if (!sameInput) clearPrintInput();
-  printReading = {mode:movement ? 'movement' : 'words', token, query:data.query || ''};
-  $('printInput').textContent = movement ? `Movement · ${data.movement.archive_title || data.movement.gesture}` : `Words · ${data.query || 'Browse'}`;
-  const chosen = new Set([...$('printSources').querySelectorAll('input:checked')].map(input=>input.value));
-  if (!chosen.size) {
-    const museums = new Set();
-    const types = new Set();
-    const typeOf = item => item.object_type || item.ml_label || '';
-    const local = results.filter(item => item.local_image);
-    const candidates = local.length >= 5 ? local : results;
-    for (const item of candidates) {
-      if (chosen.size >= 5) break;
-      if (!museums.has(item.source)) {
-        chosen.add(item.id);
-        museums.add(item.source);
-        types.add(typeOf(item));
-      }
-    }
-    for (const item of candidates) {
-      if (chosen.size >= 5) break;
-      if (typeOf(item) && !types.has(typeOf(item))) {
-        chosen.add(item.id);
-        types.add(typeOf(item));
-      }
-    }
-    for (const item of candidates) {
-      if (chosen.size >= 5) break;
-      chosen.add(item.id);
-    }
+  const query = data.query || '';
+  const sameInput = printReading && printReading.query === query && printReading.token === token;
+  if (!sameInput) {
+    clearPrintInput();
+    printReading = {mode:movement ? 'movement' : 'words', token, query};
   }
-  $('printSources').innerHTML = results.map(item =>
-    `<label><input type="checkbox" value="${esc(item.id)}" ${chosen.has(item.id) ? 'checked' : ''}> <span>${esc(item.title)} · ${esc(item.source)}</span></label>`).join('');
+  $('printInput').textContent = movement ? `Movement · ${data.movement.archive_title || data.movement.gesture}` : `Words · ${query || 'Browse'}`;
   syncPrintButtons();
 }
+
+async function traceArtwork(item) {
+  const response = await fetch('/api/dive-artwork?' + new URLSearchParams({id:item.id}));
+  if (!response.ok) throw Error('Artwork image unavailable.');
+  const source = await raster(await response.blob(), 560);
+  const strokes = extract(source, 'photo', 110);
+  if (strokes.length < 4) throw Error('Too few visible contours.');
+  return {art:{title:item.title, museum:item.source, url:item.source_url}, strokes};
+}
+
 async function generatePrint(fromInput=false) {
   if (printing || !printReading) return;
   const reading = printReading;
-  const ids = [...$('printSources').querySelectorAll('input:checked')].map(input=>input.value);
+  const candidates = printCandidates(results).slice(0, 15);
   if (fromInput) $('print').scrollIntoView({behavior:'smooth'});
-  if (ids.length < 2 || ids.length > 6) {
-    status('printStatus','Choose between two and six artworks.',true);
+  if (candidates.length < 2) {
+    status('printStatus','Find at least two matching artworks to make a print.',true);
     return;
   }
   printing = true;
   syncPrintButtons();
-  status('printStatus','Tracing the selected artworks…');
+  status('printStatus','Tracing and layering the museum works…');
   const movement = reading.mode === 'movement' ? lastReading : null;
   try {
-    const selection = ids.map(id => results.find(item => item.id === id)).filter(Boolean);
-    const loaded = await Promise.allSettled(selection.map(async item => {
-      const response = await fetch('/api/dive-artwork?' + new URLSearchParams({id:item.id}));
-      if (!response.ok) throw Error('Artwork image unavailable.');
-      const source = await raster(await response.blob(), 512);
-      const strokes = extract(source, 'photo', 34);
-      if (strokes.length < 4) throw Error('Too few visible contours.');
-      return {art:{title:item.title, museum:item.source, url:item.source_url}, strokes};
-    }));
-    if (printReading !== reading) return;
-    const artworks = loaded.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
-    if (artworks.length < 2) throw Error('Choose at least two artworks with readable images.');
-    const omitted = selection.filter((_, i) => loaded[i].status === 'rejected').map(item => item.title);
+    const artworks = [];
+    for (let next = 0; next < candidates.length && artworks.length < 5;) {
+      const batch = candidates.slice(next, next + 5 - artworks.length);
+      const loaded = await Promise.allSettled(batch.map(traceArtwork));
+      if (printReading !== reading) return;
+      artworks.push(...loaded.flatMap(result => result.status === 'fulfilled' ? [result.value] : []));
+      next += batch.length;
+    }
+    if (artworks.length < 2) throw Error('Fewer than two matching works have readable images. Try a broader search.');
     const {png, sources} = await compose(artworks, movement);
-    const strokes = extract(await raster(png, 540), 'print', 350);
+    const strokes = extract(await raster(png, 646), 'print', 350);
     if (printReading !== reading) return;
-    if (strokes.length < 4) throw Error('The PNG has too few readable contours. Try a different selection.');
+    if (strokes.length < 4) throw Error('The PNG has too few readable contours. Try generating the print again.');
 
     if (printUrl) URL.revokeObjectURL(printUrl);
     printUrl = URL.createObjectURL(png);
@@ -202,7 +181,7 @@ async function generatePrint(fromInput=false) {
     $('downloadPrint').href = printUrl;
     $('downloadPrint').hidden = false;
     $('generatePrint').textContent = 'Regenerate print';
-    status('printStatus',`Print and tunnel ready · ${sources.length} artworks.${omitted.length ? ' Unavailable: '+omitted.join(', ')+'.' : ''}`);
+    status('printStatus',`Print and tunnel ready · ${sources.length} artworks.`);
   } catch (error) {
     if (printReading === reading) status('printStatus', error.message, true);
   } finally {
