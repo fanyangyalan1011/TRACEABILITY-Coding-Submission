@@ -343,3 +343,47 @@ export function displayInk(color) {
   return {hue: hueOf(color), accent: chroma > 38,
           saturation: clamp(chroma * 1.4, 30, 85)};
 }
+
+export function artworkFragment(image, strokes) {
+  const {width, height} = image;
+  const longest = Math.max(width, height);
+  const shortSide = Math.min(width, height);
+  const size = Math.max(8, Math.round(shortSide * (shortSide < 160 ? .74 : .43)));
+  const paths = strokes.map(stroke => stroke.points.map(([x, y]) =>
+    [x * longest + width / 2, y * longest + height / 2]));
+  const region = {x:0, y:0, score:-1};
+  // Find a small area that carries source contours, favouring connected detail over the outer frame.
+  for (const fx of [.27, .5, .73]) {
+    for (const fy of [.27, .5, .73]) {
+      const x = Math.round(clamp(width * fx - size / 2, 0, width - size));
+      const y = Math.round(clamp(height * fy - size / 2, 0, height - size));
+      let score = 0;
+      for (const path of paths) {
+        for (const [px, py] of path) {
+          if (px >= x && px < x + size && py >= y && py < y + size) score++;
+        }
+      }
+      score *= 1 - (Math.abs(fx - .5) + Math.abs(fy - .5)) * .20;
+      if (score > region.score) Object.assign(region, {x, y, score});
+    }
+  }
+  const {x, y} = region;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  canvas.getContext('2d').putImageData(image, -x, -y);
+  const lines = [];
+  for (const path of paths) {
+    let section = [];
+    for (const [px, py] of path) {
+      if (px >= x && px <= x + size && py >= y && py <= y + size) {
+        section.push([(px - x) / size - .5, (py - y) / size - .5]);
+      } else {
+        if (section.length >= 3) lines.push(section);
+        section = [];
+      }
+    }
+    if (section.length >= 3) lines.push(section);
+  }
+  lines.sort((a, b) => b.length - a.length);
+  return {image:canvas.toDataURL('image/jpeg', .88), lines:lines.slice(0, 35)};
+}

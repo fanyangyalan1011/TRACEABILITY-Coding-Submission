@@ -46,3 +46,29 @@
 .dive-wall { margin: 0; overflow: hidden; background: #07090c; color: #f2e9da; }
 #wall-canvas { display: block; width: 100vw; height: 100vh; }
 #wall-notice { position: fixed; inset: auto 1rem 3rem; text-align: center; }
+
+.dive-viewport { position: relative; }
+#memory-discover:not([hidden]) {
+  position: absolute;
+  bottom: .8rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: .65rem .85rem;
+  color: #f5e9d4;
+  border-color: #b7a47c;
+  background: #151a20ed;
+  white-space: nowrap;
+}
+.dive-projecting #memory-discover { display: none; }
+.memory-detail:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(6rem, 36%) 1fr;
+  align-items: center;
+  gap: .9rem;
+  padding: .75rem;
+  margin-top: .85rem;
+  border: 1px solid var(--line, #ffffff35);
+}
+.memory-detail img { display: block; width: 100%; height: auto; }
+.memory-detail p, .memory-detail h3 { margin: 0 0 .52rem; }
+.memory-detail button { display: block; margin-top: .55rem; }

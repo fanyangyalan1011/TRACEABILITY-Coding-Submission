@@ -16,8 +16,8 @@ Open [TRACEABILITY on localhost](http://127.0.0.1:8901/). If your restored data 
 
 1. Use **Write something** or **Move something** to find museum works.
 2. In **Print Workbench**, generate a print from your results. The site automatically favours distinct museums and object types, and uses up to five readable images. Pale impressions stack beneath darker mirrored passes, with stronger accents from the first two works. A new print varies the positions and rotations of those impressions.
-3. Select **Continue to Spatial Memory**. The browser reads the exact PNG available via **Download PNG**, extracts its ink centrelines, and builds successive three-dimensional layers using those open strokes. The browser tunnel is available as soon as the print finishes.
-4. Select **Dive**, or focus the canvas and scroll or use the arrow keys. Drag to look around. The tunnel reuses depth bands as you advance. **Record Tracing Memories** saves a short video of the current tunnel on supported browsers.
+3. Select **Continue to Spatial Memory**. The browser reads the exact PNG available via **Download PNG**, extracts open ink centrelines, and layers them into a volume. Drag **Whole print** to see the stacked traces from outside.
+4. Select **Dive**, or focus the canvas and scroll or use the arrow keys. The camera travels through an open, curved passage inside that same volume. **Next fragment** guides you to an artwork used in the print. Select **Examine fragment** or press **E** nearby to see a real detail, its full image, and the museum catalogue link when available. The imagery retains the resolution of the coursework’s source files. **Record Tracing Memories** saves a short video on supported browsers.
 
 **Gesture control** uses both arms. Face the camera with shoulders and hands visible. Extend both arms forward or sweep both arms apart, then return them to a relaxed position before the next stroke. The browser downloads the pinned [MediaPipe Pose Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web) runtime and model when gesture control is first enabled.
 

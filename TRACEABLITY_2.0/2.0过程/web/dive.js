@@ -2,7 +2,8 @@ import {RoomCamera} from './camera.js';
 import {Tunnel} from './tunnel.js';
 
 const find = id => document.getElementById(id);
-const manualHelp = 'Drag to look. Scroll or use the arrow keys to dive.';
+const overviewHelp = 'Drag to turn the print, or dive into it to find artwork fragments.';
+const manualHelp = 'Drag to look. Scroll or use the arrow keys to move through the print.';
 const busName = 'traceability-spatial-memory';
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -17,6 +18,11 @@ export function mountDive({releaseExpressionCamera}) {
   const windows = new Map();
   const keys = new Set();
   let current = [];
+  let sources = [];
+  let anchors = [];
+  let target = null;
+  let nearby = null;
+  let inspected = null;
   let roomTarget = initialRoom;
   let moving = false;
   let projection = false;
@@ -55,15 +61,75 @@ export function mountDive({releaseExpressionCamera}) {
 
   function broadcast() {
     channel?.postMessage({type:'position', depth:tunnel.depth, speed, yaw:tunnel.yaw,
-      pitch:tunnel.pitch, room:tunnel.room});
+      pitch:tunnel.pitch, room:tunnel.room, inside:tunnel.inside,
+      orbitYaw:tunnel.orbitYaw, orbitPitch:tunnel.orbitPitch});
+  }
+
+  function sendPrint() {
+    channel?.postMessage({type:'print', strokes:current, anchors});
   }
 
   if (channel) {
     channel.onmessage = ({data}) => {
       if (data?.type !== 'request') return;
-      channel.postMessage({type:'print', strokes:current});
+      sendPrint();
       broadcast();
     };
+  }
+
+  function showApproach() {
+    if (!tunnel.inside) {
+      tunnel.inside = true;
+      tunnel.yaw = tunnel.pitch = 0;
+      find('dive-overview').setAttribute('aria-pressed', 'false');
+      setStatus(manualHelp);
+    }
+  }
+
+  function closeMemory(focus = false) {
+    const detail = find('memory-detail');
+    if (detail.hidden) return;
+    detail.hidden = true;
+    inspected = null;
+    find('memory-image').removeAttribute('src');
+    if (focus) canvas.focus({preventScroll:true});
+  }
+
+  function inspectMemory() {
+    const source = sources[nearby];
+    if (!source) return;
+    inspected = nearby;
+    target = null;
+    speed = impulse = 0;
+    keys.clear();
+    setMoving(false);
+    const image = find('memory-image');
+    image.src = source.fragment.image;
+    image.alt = `Detail from ${source.title}`;
+    const contextButton = find('memory-context');
+    contextButton.textContent = 'See full image';
+    contextButton.setAttribute('aria-pressed','false');
+    const title = find('memory-title');
+    title.textContent = source.title;
+    find('memory-credit').textContent = [source.creator, source.date, source.museum].filter(Boolean).join(' · ');
+    const link = find('memory-source');
+    link.hidden = !/^https:\/\//i.test(source.url || '');
+    if (link.hidden) link.removeAttribute('href');
+    else link.href = source.url;
+    const detail = find('memory-detail');
+    detail.hidden = false;
+    detail.scrollIntoView({block:'nearest', behavior:'instant'});
+    title.focus({preventScroll:true});
+  }
+
+  function refreshDiscovery() {
+    const candidate = tunnel.nearbyMemory();
+    if (candidate === nearby) return;
+    nearby = candidate;
+    const button = find('memory-discover');
+    button.hidden = candidate === null;
+    if (candidate !== null) button.setAttribute('aria-label', `Examine fragment from ${sources[candidate].title}`);
+    if (inspected !== null && inspected !== candidate) closeMemory();
   }
 
   function setProjection(value) {
@@ -150,6 +216,8 @@ export function mountDive({releaseExpressionCamera}) {
   function recordClip() {
     if (!current.length || recording) return;
     clearClip();
+    showApproach();
+    target = null;
     const stream = canvas.captureStream(25);
     let recorder;
     try {
@@ -193,14 +261,52 @@ export function mountDive({releaseExpressionCamera}) {
   find('dive-video-controls').hidden = !('MediaRecorder' in window && canvas.captureStream);
   find('traceMovie').onclick = recordClip;
   find('dive-forward').onclick = () => {
+    closeMemory();
+    showApproach();
+    target = null;
     setMoving(!moving);
     canvas.focus({preventScroll:true});
   };
+  find('dive-overview').onclick = () => {
+    target = null;
+    speed = impulse = 0;
+    setMoving(false);
+    closeMemory();
+    tunnel.inside = false;
+    find('dive-overview').setAttribute('aria-pressed','true');
+    setStatus(overviewHelp);
+    canvas.focus({preventScroll:true});
+  };
+  find('dive-next').onclick = () => {
+    closeMemory();
+    showApproach();
+    target = tunnel.nextMemory();
+    speed = impulse = 0;
+    setMoving(false);
+    if (target) setStatus('Following a trace to an artwork fragment…');
+    canvas.focus({preventScroll:true});
+  };
   find('dive-surface').onclick = () => {
+    closeMemory();
+    showApproach();
+    target = null;
     setMoving(false);
     impulse = -20;
     canvas.focus({preventScroll:true});
   };
+  find('memory-discover').onclick = inspectMemory;
+  find('memory-context').onclick = () => {
+    const source = sources[inspected];
+    if (!source) return;
+    const button = find('memory-context');
+    const full = button.getAttribute('aria-pressed') === 'false';
+    button.setAttribute('aria-pressed', String(full));
+    button.textContent = full ? 'See fragment' : 'See full image';
+    const image = find('memory-image');
+    image.src = full ? source.image : source.fragment.image;
+    image.alt = full ? source.title : `Detail from ${source.title}`;
+  };
+  find('memory-close').onclick = () => closeMemory(true);
   find('dive-gestures').onclick = () => toggleCamera('pose');
   find('dive-room').onclick = () => toggleCamera('room');
   find('dive-project').onclick = openProjection;
@@ -213,8 +319,17 @@ export function mountDive({releaseExpressionCamera}) {
 
   stage.addEventListener('keydown', event => {
     if (event.key === 'Escape' && projection && !document.fullscreenElement) exitProjection();
-    if (event.target !== canvas || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    if (event.target !== canvas) return;
+    if (event.key.toLowerCase() === 'e' && nearby !== null) {
+      event.preventDefault();
+      inspectMemory();
+      return;
+    }
+    if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
     event.preventDefault();
+    closeMemory();
+    showApproach();
+    target = null;
     keys.add(event.key);
   });
   window.addEventListener('keyup', event => keys.delete(event.key));
@@ -224,6 +339,9 @@ export function mountDive({releaseExpressionCamera}) {
   canvas.addEventListener('wheel', event => {
     if (!current.length || !projection && document.activeElement !== canvas) return;
     event.preventDefault();
+    closeMemory();
+    showApproach();
+    target = null;
     impulse = clamp(impulse + event.deltaY * .044, -19, 27);
   }, {passive:false});
   canvas.addEventListener('pointerdown', event => {
@@ -249,6 +367,9 @@ export function mountDive({releaseExpressionCamera}) {
       try {
         const stroke = camera.track(now);
         if (stroke) {
+          closeMemory();
+          showApproach();
+          target = null;
           impulse = stroke === 'Sweep' ? 28 : 21;
           setStatus(`${stroke} detected · moving deeper. Relax your arms to reset.`);
         }
@@ -264,10 +385,24 @@ export function mountDive({releaseExpressionCamera}) {
       roomTarget = camera.sample() || roomTarget;
     }
     tunnel.room = tunnel.room.map((value, i) => value + (roomTarget[i] - value) * Math.min(dt * 2, 1));
-    const manual = keys.has('ArrowUp') ? 14 : keys.has('ArrowDown') ? -12 : moving ? 10 : 0;
-    speed += (manual + impulse - speed) * Math.min(dt * 4.8, 1);
-    impulse *= Math.exp(-dt * 1.75);
-    tunnel.depth = Math.max(0, tunnel.depth + speed * dt);
+    const desired = tunnel.inside ? 1 : 0;
+    const change = dt * .82;
+    tunnel.transition += clamp(desired - tunnel.transition, -change, change);
+    if (tunnel.inside && tunnel.transition > .77) {
+      const manual = keys.has('ArrowUp') ? 14 : keys.has('ArrowDown') ? -12 : moving ? 10 : 0;
+      const guided = target ? clamp((target.depth - tunnel.depth) * 1.8 + 3, 8, 32) : 0;
+      speed += (manual + impulse + guided - speed) * Math.min(dt * 4.8, 1);
+      impulse *= Math.exp(-dt * 1.75);
+      tunnel.depth = Math.max(0, tunnel.depth + speed * dt);
+      if (target && target.depth - tunnel.depth < 14) tunnel.faceMemory(target.index, clamp(dt * 4, 0, 1));
+      if (target && tunnel.depth >= target.depth) {
+        tunnel.depth = target.depth;
+        target = null;
+        speed = 0;
+        setStatus('A fragment is close. Select Examine fragment or press E.');
+      }
+    }
+    refreshDiscovery();
     if (now - lastSync > 48) {
       lastSync = now;
       const value = String(Math.round(tunnel.depth)).padStart(3, '0');
@@ -282,6 +417,12 @@ export function mountDive({releaseExpressionCamera}) {
     clear() {
       cancelAnimationFrame(animation);
       current = [];
+      sources = [];
+      anchors = [];
+      target = null;
+      nearby = null;
+      find('memory-discover').hidden = true;
+      closeMemory();
       if (projection) exitProjection();
       gestures = false;
       room = false;
@@ -290,19 +431,25 @@ export function mountDive({releaseExpressionCamera}) {
       setCameraButtons();
       setMoving(false);
       clearClip();
-      channel?.postMessage({type:'print', strokes:current});
+      sendPrint();
     },
-    load(strokes) {
+    load(strokes, artworks) {
       cancelAnimationFrame(animation);
       clearClip();
       setMoving(false);
       keys.clear();
       current = strokes;
-      tunnel.load(strokes);
-      tunnel.depth = tunnel.yaw = tunnel.pitch = 0;
+      sources = artworks;
+      anchors = sources.map(({color, fragment}) => ({color, lines:fragment.lines}));
+      target = null;
+      closeMemory();
+      tunnel.load(strokes, anchors);
+      tunnel.resetView();
+      refreshDiscovery();
+      find('dive-overview').setAttribute('aria-pressed','true');
       previousFrame = speed = impulse = 0;
-      setStatus(manualHelp);
-      channel?.postMessage({type:'print', strokes});
+      setStatus(overviewHelp);
+      sendPrint();
       animation = requestAnimationFrame(animate);
     },
   };
@@ -318,7 +465,7 @@ export function mountWall(side) {
   if (channel) {
     channel.onmessage = ({data}) => {
       if (data?.type === 'print') {
-        tunnel.load(data.strokes);
+        tunnel.load(data.strokes, data.anchors || []);
         notice.hidden = Boolean(data.strokes.length);
       } else if (data?.type === 'position') {
         position = {...data, received:performance.now()};
@@ -334,6 +481,10 @@ export function mountWall(side) {
       tunnel.yaw = position.yaw;
       tunnel.pitch = position.pitch;
       tunnel.room = position.room;
+      tunnel.inside = position.inside;
+      tunnel.transition = position.inside ? 1 : 0;
+      tunnel.orbitYaw = position.orbitYaw;
+      tunnel.orbitPitch = position.orbitPitch;
     }
     tunnel.draw(wall, true);
     requestAnimationFrame(render);

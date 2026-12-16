@@ -1,51 +1,172 @@
 import {displayInk} from './contours.js';
 
-const cycle = 180;
-const segments = 12;
-const defaultRoom = [40, 61, 68];
+const length = 116;
+const entrance = 22;
 const tau = Math.PI * 2;
+const defaultRoom = [40, 61, 68];
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const mod = (n, d) => ((n % d) + d) % d;
+const mod = (number, size) => ((number % size) + size) % size;
+const fract = number => number - Math.floor(number);
+const noise = seed => fract(Math.sin(seed * 78.233) * 43758.5453);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const subtract = (a, b) => a.map((value, i) => value - b[i]);
+const unit = vector => {
+  const norm = Math.hypot(...vector) || 1;
+  return vector.map(value => value / norm);
+};
 
-function makeLayers(strokes) {
-  return Array.from({length: segments}, (_, index) => {
-    const phase = index * 2.39996;
-    const radius = 10.2 + Math.sin(index * 2.17) * 1.4;
-    const paths = [];
-    for (let i = 0; i < strokes.length; i++) {
-      const stroke = strokes[i];
-      const ink = displayInk(stroke.color);
-      // Leave some panels almost empty and carry the stronger ink across the intervals.
-      if ((i + index * 13) % 5 >= (ink.accent ? 4 : 2)) continue;
-      const points = stroke.points.map(([x, y]) => {
-        const angle = phase + x * 3;
-        const r = radius + .8 * Math.cos(y * 5 + x);
-        return [r * Math.cos(angle), r * Math.sin(angle), y * 17 + x * 2];
+function route(z) {
+  const phase = z * tau / length;
+  return [5.9 * Math.sin(phase) + 2.4 * Math.sin(phase * 2), 4.5 * Math.sin(phase + .45), z];
+}
+
+function makeVolume(strokes) {
+  const volume = [];
+  for (const [i, stroke] of strokes.entries()) {
+    const {hue, accent} = displayInk(stroke.color);
+    const band = Math.round(hue / 30) % 12;
+    // Re-impress the same PNG lines at staggered depths. From outside, all the ink
+    // reads as a single volume. Only the space around the camera path is cleared.
+    for (let copy = 0; copy < 3; copy++) {
+      const seed = i + copy * 7123 + 1;
+      const z = 5 + noise(seed) * (length - 10);
+      const aperture = cropDepth(z);
+      const dx = (noise(seed + 1) - .5) * 7;
+      const dy = (noise(seed + 2) - .5) * 8;
+      const points = stroke.points.map(([px, py]) => {
+        let x = px * 83 * aperture + dx;
+        let y = py * 76 * aperture + dy;
+        const pz = z + px * 13 + py * 7;
+        const [cx, cy] = route(pz);
+        const radius = Math.hypot(x - cx, y - cy);
+        const clearance = 6.5 + 1.35 * Math.sin(pz * .22);
+        if (radius < clearance) {
+          const angle = radius > .001 ? Math.atan2(y - cy, x - cx) : seed * 2.4;
+          x = cx + Math.cos(angle) * clearance;
+          y = cy + Math.sin(angle) * clearance;
+        }
+        return [x, y, pz];
       });
-      paths.push({points, ...ink});
+      volume.push({points, center:points[Math.floor(points.length / 2)], band:accent ? band : 12});
     }
-    return paths;
-  });
+  }
+  return volume;
+}
+
+function cropDepth(z) {
+  return .90 + .10 * Math.sin(Math.PI * z / length);
 }
 
 export class Tunnel {
   constructor(canvas) {
     this.canvas = canvas;
-    this.context = canvas.getContext('2d', {alpha: false});
+    this.context = canvas.getContext('2d', {alpha:false});
     this.depth = 0;
     this.yaw = 0;
     this.pitch = 0;
+    this.orbitYaw = -.48;
+    this.orbitPitch = .25;
+    this.inside = false;
+    this.transition = 0;
     this.room = defaultRoom.slice();
-    this.layers = [];
+    this.volume = [];
+    this.memories = [];
   }
 
-  load(strokes) {
-    this.layers = makeLayers(strokes);
+  load(strokes, fragments = []) {
+    this.volume = makeVolume(strokes);
+    this.memories = fragments.map((fragment, i) => {
+      const z = 13 + (length - 24) * (i + .55) / fragments.length;
+      const side = i % 2 ? 1 : -1;
+      const [x, y] = route(z);
+      return {...fragment, index:i, x:x + side * (7.4 + i % 3), y:y + (i % 3 - 1) * 3.3, z};
+    });
+  }
+
+  resetView() {
+    this.depth = this.yaw = this.pitch = this.transition = 0;
+    this.inside = false;
+    this.orbitYaw = -.48;
+    this.orbitPitch = .25;
   }
 
   steer(dx, dy) {
-    this.yaw = clamp(this.yaw + dx, -1.1, 1.1);
-    this.pitch = clamp(this.pitch + dy, -.62, .62);
+    if (!this.inside) {
+      this.orbitYaw += dx;
+      this.orbitPitch = clamp(this.orbitPitch + dy, -.75, .75);
+      return;
+    }
+    this.yaw = clamp(this.yaw + dx, -1.15, 1.15);
+    this.pitch = clamp(this.pitch + dy, -.68, .68);
+  }
+
+  nextMemory() {
+    const position = this.depth - entrance;
+    const lap = Math.floor(position / length);
+    for (const turn of [lap, lap + 1]) {
+      for (const memory of this.memories) {
+        const target = turn * length + memory.z - 8 + entrance;
+        if (target > this.depth + 2) return {index:memory.index, depth:target};
+      }
+    }
+    return null;
+  }
+
+  faceMemory(index, amount) {
+    const memory = this.memories[index];
+    if (!memory) return;
+    const z = mod(this.depth - entrance, length);
+    const eye = route(z);
+    const base = unit(subtract(route(z + 15), eye));
+    const projectedZ = memory.z + length * Math.round((z - memory.z) / length);
+    const ahead = unit(subtract([memory.x, memory.y, projectedZ], eye));
+    const yaw = Math.atan2(ahead[0], ahead[2]) - Math.atan2(base[0], base[2]);
+    const pitch = Math.asin(ahead[1]) - Math.asin(base[1]);
+    this.yaw += (clamp(yaw, -1.1, 1.1) - this.yaw) * amount;
+    this.pitch += (clamp(pitch, -.6, .6) - this.pitch) * amount;
+  }
+
+  nearbyMemory() {
+    if (!this.inside || this.depth < entrance || this.transition < .92) return null;
+    const z = mod(this.depth - entrance, length);
+    let nearest = null;
+    let closest = 13;
+    for (const memory of this.memories) {
+      const gap = mod(memory.z - z + length / 2, length) - length / 2;
+      const score = Math.abs(gap - 6);
+      if (score < closest) {
+        nearest = memory.index;
+        closest = score;
+      }
+    }
+    return nearest;
+  }
+
+  pose(wall) {
+    const center = [0, 0, length * .48];
+    const yaw = this.orbitYaw + wall * 1.08;
+    const distance = 175;
+    const outer = [
+      center[0] + Math.sin(yaw) * distance * Math.cos(this.orbitPitch),
+      center[1] - Math.sin(this.orbitPitch) * distance,
+      center[2] - Math.cos(yaw) * distance * Math.cos(this.orbitPitch),
+    ];
+    // Inside the cloud the camera follows the void cut through the same ink.
+    const travel = this.depth - entrance;
+    const localDepth = travel < 0 ? travel : mod(travel, length);
+    const t = wall === 0 ? this.transition : (this.inside ? 1 : 0);
+    const inner = route(localDepth);
+    const aim = route(localDepth + 15);
+    const base = unit(subtract(aim, inner));
+    const innerYaw = Math.atan2(base[0], base[2]) + this.yaw + wall * 1.13;
+    const innerPitch = Math.asin(base[1]) + this.pitch;
+    const direction = [Math.sin(innerYaw) * Math.cos(innerPitch), Math.sin(innerPitch),
+      Math.cos(innerYaw) * Math.cos(innerPitch)];
+    const position = outer.map((value, i) => value * (1 - t) + inner[i] * t);
+    const forward = unit(unit(subtract(center, outer)).map((value, i) => value * (1 - t) + direction[i] * t));
+    const right = unit(cross(forward, [0, -1, 0]));
+    return {position, forward, right, down:cross(forward, right), localDepth, t, wall};
   }
 
   size() {
@@ -64,72 +185,106 @@ export class Tunnel {
   draw(wall = 0, projection = false) {
     const [w, h] = this.size();
     if (!w) return;
-    const {context: ctx, room} = this;
-    const yaw = this.yaw + wall * Math.PI * .39;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    const focal = projection ? w * .5 : Math.min(w, h * 1.6) * .62;
-    const centerX = w / 2, centerY = h / 2;
-    const roomRgb = room.map(x => Math.round(x));
-    const halo = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, Math.hypot(w, h) * .57);
-    halo.addColorStop(0, '#030405');
-    halo.addColorStop(.29, '#06080d');
-    halo.addColorStop(.67, `rgb(${roomRgb.map(x => 7 + Math.round(x * .15)).join(' ')})`);
-    halo.addColorStop(1, `rgb(${roomRgb.map(x => 5 + Math.round(x * .055)).join(' ')})`);
-    ctx.fillStyle = halo;
-    ctx.fillRect(0, 0, w, h);
-    this.drawAtmosphere(w, h);
-    if (!this.layers.length) return;
-
-    const offset = mod(this.depth, cycle);
-    const spacing = cycle / segments;
-    // Draw far to near, with a near-plane break that never joins opposite stroke ends.
-    const anchor = Math.floor(offset / spacing);
-    for (let i = anchor + segments; i >= anchor - 1; i--) {
-      const distance = i * spacing - offset;
-      const fadeFar = clamp((165 - distance) / 75, 0, 1);
-      const fadeNear = clamp((distance + 12) / 16, 0, 1);
-      if (fadeFar * fadeNear === 0) continue;
-      for (const {points, hue, saturation, accent} of this.layers[mod(i, segments)]) {
-        const ambientHue = (Math.atan2(Math.sqrt(3) * (room[1] - room[2]),
-          2 * room[0] - room[1] - room[2]) * 180 / Math.PI + 360) % 360;
-        const light = accent ? 73 : 64;
-        ctx.strokeStyle = `hsl(${accent ? hue : ambientHue} ${accent ? saturation : 27}% ${light}%)`;
-        ctx.globalAlpha = fadeFar * fadeNear * (accent ? .94 : .49);
-        ctx.lineWidth = (accent ? 1.56 : .84) * clamp(1.2 - distance / 180, .55, 1.22);
-        ctx.beginPath();
+    this.atmosphere(w, h);
+    if (!this.volume.length) return;
+    const {context:ctx, room} = this;
+    const pose = this.pose(wall);
+    const {position, forward, right, down, localDepth, t} = pose;
+    const overviewFocal = Math.min(w * 1.24, h * 1.42);
+    const detailFocal = projection ? w * .5 : Math.min(w, h * 1.6) * .80;
+    const focal = overviewFocal * (1 - t) + detailFocal * t;
+    const halfW = w / 2, halfH = h / 2;
+    const relative = (point, offset) => [point[0] - position[0], point[1] - position[1], point[2] + offset - position[2]];
+    const onScreen = (v, z) => [halfW + dot(v, right) * focal / z, halfH + dot(v, down) * focal / z];
+    const groups = Array.from({length:52}, () => []);
+    const shifts = t > .92 && this.depth >= entrance ? [-length, 0, length] : [0];
+    // Depth buckets batch strokes without averaging away the gaps between them.
+    for (const offset of shifts) {
+      for (const line of this.volume) {
+        const along = line.center[2] + offset - localDepth;
+        if (t > .92 && (along < -29 || along > length * .94)) continue;
+        const v = relative(line.center, offset);
+        const z = dot(v, forward);
+        if (z < 1.8 || z > 280) continue;
+        const [x, y] = onScreen(v, z);
+        if (x < -95 || x > w + 95 || y < -95 || y > h + 95) continue;
+        const tier = t < .55 ? clamp(Math.floor((z - 100) / 37), 0, 3) : clamp(Math.floor(z / 24), 0, 3);
+        groups[tier * 13 + line.band].push({points:line.points, offset});
+      }
+    }
+    const ambientHue = mod(Math.atan2(Math.sqrt(3) * (room[1] - room[2]), 2 * room[0] - room[1] - room[2]) * 180 / Math.PI, 360);
+    for (let i = groups.length - 1; i >= 0; i--) {
+      if (!groups[i].length) continue;
+      const tier = Math.floor(i / 13);
+      const band = i % 13;
+      const accent = band < 12;
+      ctx.strokeStyle = accent ? `hsl(${band * 30} 43% ${t < .55 ? 77 : 79}%)`
+        : `hsl(${ambientHue} ${t < .55 ? 11 : 16}% ${t < .55 ? 83 : 75}%)`;
+      ctx.globalAlpha = (accent ? [.66,.49,.35,.23] : [.49,.34,.215,.105])[tier] * (.90 + t * .10);
+      ctx.lineWidth = (accent ? 1.04 : .76) * (1 + .45 * t) * (1 - .11 * tier);
+      ctx.beginPath();
+      for (const {points, offset} of groups[i]) {
         let pen = false;
-        for (const [x, y, shift] of points) {
-          const z = distance + shift;
-          const tx = x * cy - z * sy, tz = x * sy + z * cy;
-          const ty = y * cp - tz * sp, depth = y * sp + tz * cp;
-          if (depth < 1.45) {
+        for (const point of points) {
+          const v = relative(point, offset);
+          const z = dot(v, forward);
+          if (z < 1.5) {
             pen = false;
             continue;
           }
-          const k = focal / depth;
-          if (pen) ctx.lineTo(centerX + tx * k, centerY + ty * k);
-          else ctx.moveTo(centerX + tx * k, centerY + ty * k);
+          const [x, y] = onScreen(v, z);
+          if (pen) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
           pen = true;
         }
-        ctx.stroke();
       }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (t > .7) this.drawMemories(pose, relative, onScreen, focal);
+  }
+
+  drawMemories(pose, relative, onScreen, focal) {
+    const {context:ctx} = this;
+    const {forward, localDepth, t} = pose;
+    for (const memory of this.memories) {
+      const offset = length * Math.round((localDepth - memory.z) / length);
+      const v = relative([memory.x, memory.y, memory.z], offset);
+      const z = dot(v, forward);
+      if (z < 4 || z > 45) continue;
+      const [x, y] = onScreen(v, z);
+      const size = clamp(focal / z * 4.6, 4, 100);
+      const shade = Math.max(0, 1 - z / 47) * t;
+      ctx.globalAlpha = shade * .9;
+      ctx.strokeStyle = memory.color?.replace(/\s\d+%\)$/, ' 75%)') || '#dcc591';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      for (const path of memory.lines) {
+        ctx.moveTo(x + path[0][0] * size, y + path[0][1] * size);
+        for (const [dx, dy] of path.slice(1)) ctx.lineTo(x + dx * size, y + dy * size);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#f0dbb6';
+      ctx.globalAlpha = shade * .9;
+      ctx.fillRect(x - 1.6, y - 1.6, 3.2, 3.2);
     }
     ctx.globalAlpha = 1;
   }
 
-  drawAtmosphere(w, h) {
-    const {context: ctx, depth: position} = this;
-    const scale = Math.max(w, h);
-    ctx.fillStyle = '#d2c4a4';
-    for (let i = 1; i <= 85; i++) {
-      const angle = i * 2.39996;
-      const depth = mod(i * 17.103 - position * .85, 160) + 5;
-      const spread = scale * (11 + i % 11) / depth;
-      const x = w * .5 + Math.cos(angle) * spread;
-      const y = h * .5 + Math.sin(angle) * spread;
-      ctx.globalAlpha = .12 * clamp(1 - depth / 170, 0, 1);
-      ctx.fillRect(x, y, depth < 40 ? 1.4 : .8, depth < 40 ? 1.4 : .8);
+  atmosphere(w, h) {
+    const {context:ctx, room, transition:t} = this;
+    const fog = ctx.createRadialGradient(w * .52, h * .46, 0, w * .5, h * .5, Math.hypot(w, h) * .55);
+    fog.addColorStop(0, `rgb(${room.map(n => Math.round(13 + n * (.20 - .1 * t))).join(' ')})`);
+    fog.addColorStop(.62, '#11171e');
+    fog.addColorStop(1, '#0a0d12');
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#d9d7d2';
+    for (let i = 1; i <= 92; i++) {
+      const x = mod(noise(i * 3) + this.orbitYaw * .015 - t * this.yaw * .019, 1);
+      const y = mod(noise(i * 3 + 1) + t * this.depth * .00021, 1);
+      ctx.globalAlpha = .11 + noise(i * 3 + 2) * .18;
+      ctx.fillRect(x * w, y * h, i % 8 ? .75 : 1.25, i % 8 ? .75 : 1.25);
     }
     ctx.globalAlpha = 1;
   }

@@ -52,18 +52,21 @@
   </div>
   <div id="dive-stage" class="dive-stage">
     <div class="dive-viewport">
-      <canvas id="traceSpace" tabindex="0" aria-label="Tunnel made from the current print. Use the arrow keys to move or drag to look."></canvas>
+      <canvas id="traceSpace" tabindex="0" aria-label="The current print in three dimensions. Drag to look. Use the arrow keys to move through it."></canvas>
+      <button id="memory-discover" type="button" hidden>Examine fragment ↗</button>
       <video id="dive-camera" autoplay playsinline muted aria-hidden="true" hidden></video>
     </div>
     <div class="trace-controls dive-controls">
       <button id="dive-forward" type="button" aria-pressed="false">Dive ↓</button>
-      <button id="dive-surface" type="button" class="quiet">Surface ↑</button>
+      <button id="dive-overview" type="button" class="quiet" aria-pressed="true">Whole print</button>
+      <button id="dive-next" type="button" class="quiet">Next fragment ↘</button>
+      <button id="dive-surface" type="button" class="quiet">Back ↑</button>
       <button id="dive-gestures" type="button" class="quiet" aria-pressed="false">Gesture control</button>
       <button id="dive-room" type="button" class="quiet" aria-pressed="false">Room colour</button>
       <button id="dive-project" type="button" class="quiet" aria-pressed="false">Projection</button>
       <output id="dive-depth" aria-label="Depth in scene units">000</output>
     </div>
-    <p id="dive-status" class="tiny" role="status">Drag to look. Scroll or use the arrow keys to dive.</p>
+    <p id="dive-status" class="tiny" role="status">Drag to turn the print, or dive into it to find artwork fragments.</p>
     <div id="dive-projection-controls" class="trace-controls" hidden>
       <button id="dive-left" type="button" class="quiet">Left wall ↗</button>
       <button id="dive-right" type="button" class="quiet">Right wall ↗</button>
@@ -71,6 +74,17 @@
       <span id="dive-projection-note" class="tiny" role="status"></span>
     </div>
   </div>
+  <section id="memory-detail" class="memory-detail" aria-labelledby="memory-title" hidden>
+    <img id="memory-image" alt="">
+    <div>
+      <p class="eyebrow">FOUND FRAGMENT</p>
+      <h3 id="memory-title" tabindex="-1"></h3>
+      <p id="memory-credit" class="tiny"></p>
+      <button id="memory-context" class="quiet" type="button" aria-pressed="false">See full image</button>
+      <a id="memory-source" class="entry" target="_blank" rel="noopener noreferrer" hidden>View original artwork ↗</a>
+      <button id="memory-close" class="quiet" type="button">Return to the print</button>
+    </div>
+  </section>
   <ul id="traceSources" class="trace-sources" aria-label="Artwork sources" hidden></ul>
   <div class="print-actions" id="dive-video-controls" hidden>
     <button id="traceMovie" type="button" class="quiet">Record Tracing Memories</button>

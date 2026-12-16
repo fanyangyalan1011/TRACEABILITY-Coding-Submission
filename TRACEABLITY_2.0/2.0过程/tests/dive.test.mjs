@@ -85,9 +85,15 @@ test('continues projecting the PNG contours after recycling tunnel depth', () =>
   tunnel.load(extract(linePrint(), 'print', 60));
   tunnel.draw();
   assert.ok(drawn > 0);
-  const first = drawn;
+  tunnel.inside = true;
+  tunnel.transition = 1;
+  tunnel.depth = 42;
   drawn = 0;
-  tunnel.depth = 180 * 100;
+  tunnel.draw();
+  const first = drawn;
+  assert.ok(first > 0);
+  drawn = 0;
+  tunnel.depth += 116 * 100;
   tunnel.draw();
   assert.equal(drawn, first);
 });
@@ -107,4 +113,24 @@ test('automatically prioritizes different museums and object types and keeps fal
   const ranked = printCandidates([...works, works[0]]);
   assert.deepEqual(ranked.map(work => work.id),
     ['first', 'print', 'bowl', 'statue', 'painting', 'next-chair', 'remote']);
+});
+
+test('finds artwork fragments on the passage and resets to the whole print', () => {
+  const tunnel = new Tunnel({getContext: () => ({})});
+  tunnel.load(extract(linePrint(), 'print', 60), [
+    {color:'#b48226', lines:[]}, {color:'#6a929a', lines:[]},
+  ]);
+  assert.equal(tunnel.nearbyMemory(), null);
+  const first = tunnel.nextMemory();
+  assert.equal(first.index, 0);
+  tunnel.inside = true;
+  tunnel.transition = 1;
+  tunnel.depth = first.depth;
+  assert.equal(tunnel.nearbyMemory(), 0);
+  assert.equal(tunnel.nextMemory().index, 1);
+  tunnel.faceMemory(0, 1);
+  assert.ok(Math.abs(tunnel.yaw) > 0);
+  tunnel.resetView();
+  assert.equal(tunnel.nearbyMemory(), null);
+  assert.equal(tunnel.depth, 0);
 });

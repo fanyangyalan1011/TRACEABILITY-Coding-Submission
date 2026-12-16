@@ -1,4 +1,4 @@
-import {compose, extract, printCandidates, raster} from './contours.js';
+import {artworkFragment, compose, extract, printCandidates, raster} from './contours.js';
 import {mountDive} from './dive.js';
 
 const $=id=>document.getElementById(id);let csrf='',selected=null,analysis=null,results=[],limit=24,sent=false,styleTimer,bridgeBusy=false,study,searchSeq=0,inputMode=null,movementToken=null,lastReading=null,stream=null,capturing=false;
@@ -130,12 +130,17 @@ function renderPrintReading(data) {
 }
 
 async function traceArtwork(item) {
-  const response = await fetch('/api/dive-artwork?' + new URLSearchParams({id:item.id}));
+  const image = '/api/dive-artwork?' + new URLSearchParams({id:item.id});
+  const response = await fetch(image);
   if (!response.ok) throw Error('Artwork image unavailable.');
   const source = await raster(await response.blob(), 560);
   const strokes = extract(source, 'photo', 110);
   if (strokes.length < 4) throw Error('Too few visible contours.');
-  return {art:{title:item.title, museum:item.source, url:item.source_url}, strokes};
+  return {
+    art:{title:item.title, museum:item.source, url:item.source_url,
+      creator:item.creator, date:item.date, image, fragment:artworkFragment(source, strokes)},
+    strokes,
+  };
 }
 
 async function generatePrint(fromInput=false) {
@@ -162,7 +167,7 @@ async function generatePrint(fromInput=false) {
     }
     if (artworks.length < 2) throw Error('Fewer than two matching works have readable images. Try a broader search.');
     const {png, sources} = await compose(artworks, movement);
-    const strokes = extract(await raster(png, 646), 'print', 350);
+    const strokes = extract(await raster(png, 840), 'print', 1650);
     if (printReading !== reading) return;
     if (strokes.length < 4) throw Error('The PNG has too few readable contours. Try generating the print again.');
 
@@ -172,7 +177,7 @@ async function generatePrint(fromInput=false) {
     $('spatialInput').textContent = `${$('printInput').textContent} · ${sources.length} artworks`;
     $('spatialEmpty').hidden = true;
     $('spatialReady').hidden = false;
-    dive.load(strokes);
+    dive.load(strokes, sources);
     renderSpatialSources(sources);
     $('continueSpatial').hidden = false;
     $('generatedPrint').src = printUrl;
