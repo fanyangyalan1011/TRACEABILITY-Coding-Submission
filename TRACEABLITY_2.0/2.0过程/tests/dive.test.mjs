@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {extract, paper} from '../web/contours.js';
+import {StrokeReader} from '../web/camera.js';
+import {Tunnel} from '../web/tunnel.js';
+
+function linePrint() {
+  const width = 144, height = 144;
+  const data = new Uint8ClampedArray(width * height * 4);
+  function pixel(x, y, color) {
+    const index = (y * width + x) * 4;
+    data.set([...color, 255], index);
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) pixel(x, y, paper);
+  }
+  for (let i = 18; i < 126; i++) {
+    for (let t = 0; t < 3; t++) {
+      pixel(18 + t, i, [147, 54, 22]);
+      pixel(125 - t, i, [147, 54, 22]);
+      pixel(i, 18 + t, [147, 54, 22]);
+      pixel(i, 125 - t, [147, 54, 22]);
+      pixel(i, 70 + t, [147, 54, 22]);
+      pixel(70 + t, i, [147, 54, 22]);
+    }
+  }
+  return {width, height, data};
+}
+
+test('breaks a coloured closed shape and crossing into local open strokes', () => {
+  const strokes = extract(linePrint(), 'print', 60);
+  assert.ok(strokes.length >= 12);
+  for (const {points, color} of strokes) {
+    assert.deepEqual(color, [147, 54, 22]);
+    assert.notDeepEqual(points[0], points.at(-1));
+    assert.ok(points.length <= 21);
+    for (let i = 1; i < points.length; i++) {
+      assert.ok(Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]) <= .021);
+    }
+  }
+});
+
+test('ignores blank paper and respects the stroke budget', () => {
+  const blank = linePrint();
+  for (let i = 0; i < blank.data.length; i += 4) blank.data.set([...paper, 255], i);
+  assert.deepEqual(extract(blank, 'print', 60), []);
+  assert.equal(extract(linePrint(), 'print', 4).length, 4);
+});
+
+function pose(mode, mirror = 1) {
+  const p = (x, y, z) => ({x: x * mirror, y, z, visibility: .99});
+  const result = Array(33);
+  result[11] = p(-.18, 0, 0);
+  result[12] = p(.18, 0, 0);
+  const variants = {
+    rest: [p(-.22, .22, 0), p(.22, .22, 0), p(-.27, .48, 0), p(.27, .48, 0)],
+    reach: [p(-.18, .03, -.25), p(.18, .03, -.25), p(-.18, .05, -.53), p(.18, .05, -.53)],
+    sweep: [p(-.42, .03, -.02), p(.42, .03, -.02), p(-.65, .06, -.04), p(.65, .06, -.04)],
+  };
+  for (let i = 0; i < 4; i++) result[13 + i] = variants[mode][i];
+  return result;
+}
+
+test('counts each reach or sweep once and resets when arms return', () => {
+  const reader = new StrokeReader();
+  assert.equal(reader.read(pose('rest'), 0), null);
+  assert.equal(reader.read(pose('rest'), 120), null);
+  assert.equal(reader.read(pose('reach'), 240), 'Reach');
+  assert.equal(reader.read(pose('reach'), 800), null);
+  reader.read(pose('rest', -1), 1000);
+  reader.read(pose('rest', -1), 1110);
+  assert.equal(reader.read(pose('sweep', -1), 1220), 'Sweep');
+  assert.equal(reader.read(null, 1390), null);
+});
+
+test('continues projecting the PNG contours after recycling tunnel depth', () => {
+  globalThis.devicePixelRatio = 1;
+  let drawn = 0;
+  const ctx = {
+    setTransform() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    createRadialGradient() { return {addColorStop() {}}; },
+    stroke() { drawn++; },
+  };
+  const tunnel = new Tunnel({clientWidth: 900, clientHeight: 680, getContext: () => ctx});
+  tunnel.load(extract(linePrint(), 'print', 60));
+  tunnel.draw();
+  assert.ok(drawn > 0);
+  const first = drawn;
+  drawn = 0;
+  tunnel.depth = 180 * 100;
+  tunnel.draw();
+  assert.equal(drawn, first);
+});

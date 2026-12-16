@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b0d">
+  <title>TRACEABILITY 2.0 — Spatial Memory</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <section class="experience" id="experience" aria-label="Spatial Memory">
+    <video id="room" hidden aria-hidden="true" autoplay muted playsinline></video>
+    <canvas id="tunnel" tabindex="0" aria-label="Three-dimensional tunnel of artwork fragments. Use arrow keys to move and drag to look."></canvas>
+    <header class="masthead">
+      <a class="wordmark" href="./">TRACEABILITY <sup>2.0</sup></a>
+      <div class="toolbar">
+        <button id="room-toggle" type="button" aria-pressed="false" title="Sample the room’s colors with your camera">Room colour</button>
+        <button id="gestures" type="button" aria-pressed="false">Gesture control</button>
+        <button id="fullscreen" type="button" aria-pressed="false">Projection</button>
+      </div>
+    </header>
+
+    <main class="studio">
+      <div class="intro">
+        <h1>Spatial<br><em>Memory</em></h1>
+        <p>Dive through the traces of museum objects.</p>
+      </div>
+      <details class="source-panel" id="source-panel" open>
+        <summary>Build from a print</summary>
+        <div class="panel-body">
+          <div class="actions">
+            <label class="button">Open PNG<input id="open-png" type="file" accept="image/png"></label>
+            <label class="button">Trace images<input id="open-art" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+            
+          </div>
+          <form id="search-form" class="search-form" hidden>
+            <label for="query">Find objects in the museum archive</label>
+            <div class="actions"><input id="query" type="search" maxlength="400" placeholder="An object, an action, a feeling…" required><button type="submit">Search</button></div>
+          </form>
+          <div id="results" class="results" hidden></div>
+          <button id="generate" class="quiet" type="button" hidden>Generate print &amp; enter</button>
+          <p id="source-status" class="status" role="status"></p>
+          <figure id="print" hidden>
+            <img id="print-image" alt="Line print used to build the current tunnel">
+            <figcaption><span id="print-caption"></span><a id="save" download="traceability-line-print.png">Save PNG ↓</a></figcaption>
+          </figure>
+          <ul id="provenance" class="provenance" aria-label="Print sources" hidden></ul>
+        </div>
+      </details>
+    </main>
+    <footer class="controls">
+      <p id="motion-status" class="status" role="status">Scroll, hold ↑ or select Dive. Drag to look.</p>
+      <div class="actions">
+        <output id="depth" aria-label="Depth in scene units">000</output>
+        <button id="back" type="button" aria-label="Move backwards">↑ Surface</button>
+        <button id="dive" type="button" aria-pressed="false">Dive ↓</button>
+      </div>
+    </footer>
+    <p class="projection-status" id="projection-status" role="status" hidden></p>
+    <aside class="projection-controls" id="projection-controls" hidden aria-label="Projection controls">
+      <button id="left-wall" type="button">Left wall ↗</button>
+      <button id="right-wall" type="button">Right wall ↗</button>
+      <button id="front-wall" type="button" hidden>Fullscreen</button>
+      <button id="leave-projection" type="button">Exit projection</button>
+    </aside>
+  </section>
+</body>
+</html>
