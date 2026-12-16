@@ -1,39 +1,31 @@
-# Spatial Memory · TRACEABILITY 2.0
+# TRACEABILITY · 2.0 process
 
-This draft turns a museum line print into a tunnel visitors can move through in a browser. It lives in `TRACEABLITY_2.0/2.0过程`.
+This draft runs the original TRACEABILITY website with updated Print Workbench and Spatial Memory steps. The landing page, written and recorded inputs, catalogue search, and fragment tools keep the original workflow.
 
-## Open the draft
+## Run on your computer
 
-From the repository root, run:
+Set up the original project's Python environment and restore the coursework dataset and model checkpoints as described in the [submission README](../../README.md). From the repository root, use that same Python environment:
 
 ```bash
 python3 "TRACEABLITY_2.0/2.0过程/serve.py"
 ```
 
-Open [the local draft](http://127.0.0.1:8901/). **Open PNG** accepts a print downloaded from the original Traceability website. **Trace images** makes a new print from two to six museum images on your computer. Both routes build the tunnel as soon as the PNG is ready.
+Open [TRACEABILITY on localhost](http://127.0.0.1:8901/). If your restored data and environment belong to a separate copy of the original submission, add `--original-interface /path/to/local_interface`. The launcher serves the draft page and scripts and reuses the original interface's catalogue and analysis endpoints.
 
-To search the original V&A, Tate and Met catalogue from inside the draft, restore the coursework data and CLIP checkpoint as described in the [submission README](../../README.md). Use the Python environment set up for the original submission:
+## Follow a print into the tunnel
 
-```bash
-python3 "TRACEABLITY_2.0/2.0过程/serve.py" --catalogue
-```
+1. Use **Write something** or **Move something** to find museum works.
+2. In **Print Workbench**, select two to six results and generate a print. The first two selected results in catalogue order carry the strongest ink colours. The printed line breaks and spacing preserve the local direction and overlap of the shapes.
+3. Select **Continue to Spatial Memory**. The browser reads the exact PNG available via **Download PNG**, extracts its ink centrelines, and builds successive three-dimensional layers using those open strokes. The browser tunnel is available as soon as the print finishes.
+4. Select **Dive**, or focus the canvas and scroll or use the arrow keys. Drag to look around. The tunnel reuses depth bands as you advance. **Record Tracing Memories** saves a short video of the current tunnel on supported browsers.
 
-Open [the draft with catalogue search](http://127.0.0.1:8901/dive/). The original interface is also available at the server root. Enter a word, a movement or a feeling as the search text, then choose two to six works. The first two selected results in catalogue order receive the strongest ink. Each print lists the source titles, collection names, and available catalogue links. **Save PNG** saves the raster that drove the tunnel. Blender is optional for the original coursework workflow.
+**Gesture control** uses both arms. Face the camera with shoulders and hands visible. Extend both arms forward or sweep both arms apart, then return them to a relaxed position before the next stroke. The browser downloads the pinned [MediaPipe Pose Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web) runtime and model when gesture control is first enabled.
 
-## Dive and project
+**Room colour** samples the outer edges of the camera frame and blends the resulting colour into the background and quieter traces. The spatial camera uses no microphone and processes frames in the browser.
 
-- Select **Dive**, scroll, or hold the up arrow to move into the tunnel. Drag to look. **Surface** or the down arrow moves backwards.
-- Select **Gesture control**, allow the camera, and stand with both shoulders and wrists visible. Reach both arms forward, or sweep them out as if swimming. Relax your arms between strokes so the next movement can propel you.
-- Select **Room colour** to tint the atmospheric light and quiet traces from the median colour near the camera frame’s edges. Aim the visible edges towards the walls or furnishings.
-- Select **Projection** once a print is ready. Move the pointer to the bottom-right corner to open optional **Left wall** and **Right wall** views. Move each window onto its projector display and use that window’s **Fullscreen** control. The windows share the depth, steering, and room palette in the same browser session. The source and camera controls belong to the main window. Physical coverage depends on projector placement and manual alignment.
+**Projection** fills the browser view. The controls at the bottom right open optional left- and right-wall views. Move each view to its projector display and go full screen in that window. The side views receive only the print-derived strokes, position and room palette from the main page. Physical room coverage requires suitable projectors and manual alignment.
 
-The camera uses no microphone. The draft processes frames in the browser and sends only the scene coordinates, palette, and print-derived strokes to its local projection windows. Gesture tracking downloads a pinned [MediaPipe Pose Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web) runtime and model the first time it is activated in a page. Manual controls and room-colour sampling work without that model.
-
-## How the lines move from print to space
-
-Artwork edges are sampled across the image, thinned, and traced as open strokes. Junctions interrupt a stroke, and long outlines get small gaps along their existing direction. A spatial budget spreads detail across the print. The browser reads the finished PNG, recovers the ink centrelines, and places them at successive depths on the tunnel walls. Each layer retains the lines’ positions relative to one another within that part of the print. The stronger colours come from the source artwork accents, with a colour assigned when a source is monochrome. Distant, subdued lines pick up the room palette. Depth bands recycle as the viewer advances.
-
-Run the contour, navigation, and gesture regression checks with:
+Run the contour, navigation and gesture checks from the repository root:
 
 ```bash
 node --test "TRACEABLITY_2.0/2.0过程/tests/dive.test.mjs"

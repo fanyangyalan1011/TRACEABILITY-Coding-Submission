@@ -1,0 +1,342 @@
+import {RoomCamera} from './camera.js';
+import {Tunnel} from './tunnel.js';
+
+const find = id => document.getElementById(id);
+const manualHelp = 'Drag to look. Scroll or use the arrow keys to dive.';
+const busName = 'traceability-spatial-memory';
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+export function mountDive({releaseExpressionCamera}) {
+  const stage = find('dive-stage');
+  const canvas = find('traceSpace');
+  const tunnel = new Tunnel(canvas);
+  const camera = new RoomCamera(find('dive-camera'));
+  const initialRoom = tunnel.room.slice();
+  const controls = find('dive-projection-controls');
+  const channel = 'BroadcastChannel' in window ? new BroadcastChannel(busName) : null;
+  const windows = new Map();
+  const keys = new Set();
+  let current = [];
+  let roomTarget = initialRoom;
+  let moving = false;
+  let projection = false;
+  let gestures = false;
+  let room = false;
+  let busy = false;
+  let speed = 0;
+  let impulse = 0;
+  let dragging = null;
+  let animation = 0;
+  let previousFrame = 0;
+  let lastPose = 0;
+  let lastSample = 0;
+  let lastSync = 0;
+  let recording = null;
+  let clipUrl = null;
+
+  function setStatus(value) {
+    const element = find('dive-status');
+    if (element.textContent !== value) element.textContent = value;
+  }
+
+  function setMoving(value) {
+    moving = value;
+    const button = find('dive-forward');
+    button.textContent = moving ? 'Pause' : 'Dive ↓';
+    button.setAttribute('aria-pressed', String(moving));
+  }
+
+  function setCameraButtons() {
+    find('dive-gestures').setAttribute('aria-pressed', String(gestures));
+    find('dive-room').setAttribute('aria-pressed', String(room));
+    find('dive-gestures').disabled = busy;
+    find('dive-room').disabled = busy;
+  }
+
+  function broadcast() {
+    channel?.postMessage({type:'position', depth:tunnel.depth, speed, yaw:tunnel.yaw,
+      pitch:tunnel.pitch, room:tunnel.room});
+  }
+
+  if (channel) {
+    channel.onmessage = ({data}) => {
+      if (data?.type !== 'request') return;
+      channel.postMessage({type:'print', strokes:current});
+      broadcast();
+    };
+  }
+
+  function setProjection(value) {
+    projection = value;
+    stage.classList.toggle('dive-projecting', value);
+    controls.hidden = !value;
+    find('dive-project').setAttribute('aria-pressed', String(value));
+    find('dive-left').hidden = !channel;
+    find('dive-right').hidden = !channel;
+    find('dive-projection-note').textContent = '';
+  }
+
+  async function openProjection() {
+    setProjection(true);
+    try {
+      await stage.requestFullscreen?.();
+    } catch {
+      // The fixed canvas fills the browser viewport when native fullscreen is unavailable.
+    }
+    find('dive-exit').focus({preventScroll:true});
+  }
+
+  async function exitProjection() {
+    setProjection(false);
+    if (document.fullscreenElement === stage) await document.exitFullscreen();
+    if (current.length) {
+      stage.scrollIntoView({block:'center', behavior:'instant'});
+      find('dive-project').focus({preventScroll:true});
+    }
+  }
+
+  function openWall(side) {
+    const url = new URL('/projection/' + side, location.href);
+    const view = window.open(url, 'traceability-' + side, 'popup,width=1050,height=780');
+    if (view) windows.set(side, view);
+    find('dive-projection-note').textContent = view ? '' : 'Allow pop-ups to open a wall view.';
+  }
+
+  async function toggleCamera(mode) {
+    if (busy) return;
+    if (mode === 'pose' && gestures) gestures = false;
+    else if (mode === 'room' && room) {
+      room = false;
+      roomTarget = initialRoom;
+    } else {
+      busy = true;
+      setCameraButtons();
+      setStatus(mode === 'pose' ? 'Loading gesture tracking…' : 'Opening the camera…');
+      try {
+        releaseExpressionCamera();
+        if (mode === 'pose') {
+          await camera.enableGestures();
+          if (!current.length) return;
+          gestures = true;
+        } else {
+          await camera.start();
+          if (!current.length) return;
+          room = true;
+        }
+      } catch (error) {
+        setStatus(`Camera unavailable. ${error.message} ${manualHelp}`);
+        return;
+      } finally {
+        if (!gestures && !room) camera.stop();
+        busy = false;
+        setCameraButtons();
+      }
+    }
+    if (!gestures && !room) camera.stop();
+    setCameraButtons();
+    setStatus(gestures ? 'Reach forward or sweep both arms outward. Relax your arms between strokes.'
+      : room ? 'Sampling colour near the edges of the camera frame. ' + manualHelp : manualHelp);
+  }
+
+  function clearClip() {
+    if (recording?.state === 'recording') recording.stop();
+    recording = null;
+    if (clipUrl) URL.revokeObjectURL(clipUrl);
+    clipUrl = null;
+    find('traceMovieDownload').hidden = true;
+    find('traceMovieStatus').textContent = '';
+  }
+
+  function recordClip() {
+    if (!current.length || recording) return;
+    clearClip();
+    const stream = canvas.captureStream(25);
+    let recorder;
+    try {
+      const format = ['video/webm;codecs=vp8', 'video/mp4', 'video/webm']
+        .find(mime => MediaRecorder.isTypeSupported(mime));
+      recorder = new MediaRecorder(stream, format ? {mimeType:format} : {});
+      const chunks = [];
+      const button = find('traceMovie');
+      const wasMoving = moving;
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach(track => track.stop());
+        button.disabled = false;
+        if (recording !== recorder) return;
+        recording = null;
+        setMoving(wasMoving);
+        const link = find('traceMovieDownload');
+        const mime = recorder.mimeType || chunks[0]?.type || 'video/webm';
+        if (!chunks.length) {
+          find('traceMovieStatus').textContent = 'The browser returned an empty recording.';
+          return;
+        }
+        clipUrl = URL.createObjectURL(new Blob(chunks, {type:mime}));
+        link.href = clipUrl;
+        link.download = 'Tracing Memories.' + (mime.includes('mp4') ? 'mp4' : 'webm');
+        link.hidden = false;
+        find('traceMovieStatus').textContent = 'Tracing Memories is ready to download.';
+      };
+      recorder.start();
+      recording = recorder;
+      button.disabled = true;
+      setMoving(true);
+      find('traceMovieStatus').textContent = 'Recording eight seconds of the tunnel…';
+      setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, 8000);
+    } catch {
+      stream.getTracks().forEach(track => track.stop());
+      find('traceMovieStatus').textContent = 'This browser could not record the tunnel.';
+    }
+  }
+
+  find('dive-video-controls').hidden = !('MediaRecorder' in window && canvas.captureStream);
+  find('traceMovie').onclick = recordClip;
+  find('dive-forward').onclick = () => {
+    setMoving(!moving);
+    canvas.focus({preventScroll:true});
+  };
+  find('dive-surface').onclick = () => {
+    setMoving(false);
+    impulse = -20;
+    canvas.focus({preventScroll:true});
+  };
+  find('dive-gestures').onclick = () => toggleCamera('pose');
+  find('dive-room').onclick = () => toggleCamera('room');
+  find('dive-project').onclick = openProjection;
+  find('dive-exit').onclick = exitProjection;
+  find('dive-left').onclick = () => openWall('left');
+  find('dive-right').onclick = () => openWall('right');
+  document.addEventListener('fullscreenchange', () => {
+    if (projection && document.fullscreenElement !== stage) setProjection(false);
+  });
+
+  stage.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && projection && !document.fullscreenElement) exitProjection();
+    if (event.target !== canvas || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    keys.add(event.key);
+  });
+  window.addEventListener('keyup', event => keys.delete(event.key));
+  window.addEventListener('blur', () => keys.clear());
+  canvas.addEventListener('blur', () => keys.clear());
+  window.addEventListener('pagehide', () => { camera.stop(); });
+  canvas.addEventListener('wheel', event => {
+    if (!current.length || !projection && document.activeElement !== canvas) return;
+    event.preventDefault();
+    impulse = clamp(impulse + event.deltaY * .044, -19, 27);
+  }, {passive:false});
+  canvas.addEventListener('pointerdown', event => {
+    if (!current.length) return;
+    dragging = {x:event.clientX, y:event.clientY};
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!dragging) return;
+    tunnel.steer((dragging.x - event.clientX) * .004, (dragging.y - event.clientY) * .004);
+    dragging = {x:event.clientX, y:event.clientY};
+  });
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(name, () => { dragging = null; });
+  }
+
+  function animate(now) {
+    if (!current.length) return;
+    const dt = Math.min((now - (previousFrame || now)) / 1000, .055);
+    previousFrame = now;
+    if (gestures && now - lastPose > 85) {
+      lastPose = now;
+      try {
+        const stroke = camera.track(now);
+        if (stroke) {
+          impulse = stroke === 'Sweep' ? 28 : 21;
+          setStatus(`${stroke} detected · moving deeper. Relax your arms to reset.`);
+        }
+      } catch {
+        gestures = false;
+        if (!room) camera.stop();
+        setCameraButtons();
+        setStatus('Gesture tracking paused. ' + manualHelp);
+      }
+    }
+    if (room && now - lastSample > 440) {
+      lastSample = now;
+      roomTarget = camera.sample() || roomTarget;
+    }
+    tunnel.room = tunnel.room.map((value, i) => value + (roomTarget[i] - value) * Math.min(dt * 2, 1));
+    const manual = keys.has('ArrowUp') ? 14 : keys.has('ArrowDown') ? -12 : moving ? 10 : 0;
+    speed += (manual + impulse - speed) * Math.min(dt * 4.8, 1);
+    impulse *= Math.exp(-dt * 1.75);
+    tunnel.depth = Math.max(0, tunnel.depth + speed * dt);
+    if (now - lastSync > 48) {
+      lastSync = now;
+      const value = String(Math.round(tunnel.depth)).padStart(3, '0');
+      if (find('dive-depth').value !== value) find('dive-depth').value = value;
+      if (windows.size) broadcast();
+    }
+    tunnel.draw(0, projection);
+    animation = requestAnimationFrame(animate);
+  }
+
+  return {
+    clear() {
+      cancelAnimationFrame(animation);
+      current = [];
+      if (projection) exitProjection();
+      gestures = false;
+      room = false;
+      roomTarget = initialRoom;
+      camera.stop();
+      setCameraButtons();
+      setMoving(false);
+      clearClip();
+      channel?.postMessage({type:'print', strokes:current});
+    },
+    load(strokes) {
+      cancelAnimationFrame(animation);
+      clearClip();
+      setMoving(false);
+      keys.clear();
+      current = strokes;
+      tunnel.load(strokes);
+      tunnel.depth = tunnel.yaw = tunnel.pitch = 0;
+      previousFrame = speed = impulse = 0;
+      setStatus(manualHelp);
+      channel?.postMessage({type:'print', strokes});
+      animation = requestAnimationFrame(animate);
+    },
+  };
+}
+
+export function mountWall(side) {
+  const canvas = find('wall-canvas');
+  const notice = find('wall-notice');
+  const tunnel = new Tunnel(canvas);
+  const wall = side === 'left' ? -1 : 1;
+  const channel = 'BroadcastChannel' in window ? new BroadcastChannel(busName) : null;
+  let position = null;
+  if (channel) {
+    channel.onmessage = ({data}) => {
+      if (data?.type === 'print') {
+        tunnel.load(data.strokes);
+        notice.hidden = Boolean(data.strokes.length);
+      } else if (data?.type === 'position') {
+        position = {...data, received:performance.now()};
+      }
+    };
+    channel.postMessage({type:'request'});
+  }
+  find('wall-fullscreen').onclick = () => document.documentElement.requestFullscreen?.().catch(() => {});
+  find('wall-close').onclick = () => window.close();
+  function render(now) {
+    if (position) {
+      tunnel.depth = Math.max(0, position.depth + position.speed * Math.min((now - position.received) / 1000, .12));
+      tunnel.yaw = position.yaw;
+      tunnel.pitch = position.pitch;
+      tunnel.room = position.room;
+    }
+    tunnel.draw(wall, true);
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+}

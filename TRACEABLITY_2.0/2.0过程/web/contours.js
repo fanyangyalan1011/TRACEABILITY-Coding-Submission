@@ -201,7 +201,20 @@ function representative(strokes, index) {
   return hueOf(groups[0][Math.floor(groups[0].length / 2)]);
 }
 
-export async function compose(artworks) {
+function movementLayout(movement) {
+  const poses = movement?.poses || [];
+  const paths = [9, 10].map(wrist => poses.map(pose => pose.points[wrist]).filter(p => p?.[2] >= .35));
+  const shifts = paths.filter(path => path.length > 1)
+    .map(path => [path.at(-1)[0] - path[0][0], path.at(-1)[1] - path[0][1]]);
+  const [dx, dy] = shifts.sort((a, b) => Math.hypot(...b) - Math.hypot(...a))[0] || [0, 0];
+  return {
+    tilt: clamp(Math.atan2(dy, Math.abs(dx) + .14), -.3, .3),
+    spread: movement ? clamp(.75 + (Number(movement.openness) || 0) * .15, .75, 1.24) : 1,
+  };
+}
+
+export async function compose(artworks, movement = null) {
+  const {tilt, spread} = movementLayout(movement);
   const canvas = document.createElement('canvas');
   canvas.width = 1040;
   canvas.height = 920;
@@ -219,8 +232,8 @@ export async function compose(artworks) {
     const color = `hsl(${hue} 62% ${isFocus ? 33 : 40}%)`;
     sources.push({...art, color});
     ctx.save();
-    ctx.translate(canvas.width / 2 + x, canvas.height / 2 + y);
-    ctx.rotate([-0.03, .055, -.068, .026, 0, -.045][i]);
+    ctx.translate(canvas.width / 2 + x * spread, canvas.height / 2 + y + x * Math.tan(tilt) * .5);
+    ctx.rotate(tilt + [-0.03, .055, -.068, .026, 0, -.045][i]);
     const size = isFocus ? 700 : 540;
     for (const [j, stroke] of strokes.entries()) {
       const accent = isFocus && j % 5 < 3 || !isFocus && j % 4 === 0;

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TRACEABILITY · Projection</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/revision/style.css">
+</head>
+<body class="dive-wall">
+  <canvas id="wall-canvas" aria-label="Side-wall projection of the current TRACEABILITY print"></canvas>
+  <p id="wall-notice" role="status">Waiting for a print from Spatial Memory…</p>
+  <div class="dive-wall-controls">
+    <button id="wall-fullscreen" type="button">Fullscreen</button>
+    <button id="wall-close" type="button">Close</button>
+  </div>
+  <script type="module">
+    import {mountWall} from '/revision/dive.js';
+    mountWall(location.pathname.endsWith('/left') ? 'left' : 'right');
+  </script>
+</body>
+</html>
