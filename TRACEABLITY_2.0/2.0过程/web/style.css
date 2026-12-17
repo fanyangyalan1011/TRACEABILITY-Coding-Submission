@@ -216,18 +216,71 @@ body:has(.memory-screen:not([hidden])) { background: #0b1015; }
   color: #a3a19a;
 }
 .free-capture .capture-actions {
+  --glass-text: #f7f4ec;
+  --glass-muted: #e2dfd7;
+  --glass-edge: rgb(255 255 255 / .30);
+  --glass-control: rgb(255 255 255 / .10);
+  --glass-primary: rgb(255 255 255 / .20);
+  --glass-hover: rgb(255 255 255 / .28);
+  --glass-solid: rgb(17 20 24 / .76);
+  --glass-tint: rgb(17 20 24 / .22);
+  --glass-brightness: .59;
+  --glass-error: #ffe3d7;
   position: absolute;
-  right: 1rem;
-  bottom: 1rem;
+  inset: 1rem 1rem auto auto;
   width: min(21rem, calc(100% - 2rem));
-  padding: .8rem 1rem;
-  background: #11151bed;
-  border: 1px solid #ffffff35;
+  max-height: calc(100% - 2rem);
+  overflow-y: auto;
+  padding: .7rem .85rem;
+  color: var(--glass-text);
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-edge);
+  border-radius: 4px;
+  box-shadow: 0 .35rem 1.2rem rgb(0 0 0 / .13);
 }
-.free-capture h2 { font-size: clamp(1.15rem, 2.6vw, 1.7rem); margin: 0 0 .75rem; }
-.free-capture p { margin: .36rem 0; }
-.free-capture .motionbuttons { margin: .35rem 0; }
-.free-capture .movement-archive { margin: .45rem 0 0; }
+.free-capture .capture-actions[data-glass="light"] {
+  --glass-text: #171a1c;
+  --glass-muted: #252a2c;
+  --glass-edge: rgb(26 28 29 / .30);
+  --glass-control: rgb(255 255 255 / .15);
+  --glass-primary: rgb(255 255 255 / .38);
+  --glass-hover: rgb(255 255 255 / .50);
+  --glass-solid: rgb(247 246 240 / .82);
+  --glass-tint: rgb(247 246 240 / .28);
+  --glass-brightness: 1.03;
+  --glass-error: #721d13;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .free-capture .capture-actions {
+    background: var(--glass-tint);
+    -webkit-backdrop-filter: blur(14px) saturate(1.14) brightness(var(--glass-brightness));
+    backdrop-filter: blur(14px) saturate(1.14) brightness(var(--glass-brightness));
+  }
+}
+.capture-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem; }
+.free-capture .capture-actions h2 { margin: 0; font-size: clamp(1.05rem, 2.2vw, 1.5rem); color: inherit; }
+.free-capture .capture-actions p { margin: .36rem 0; color: var(--glass-muted); }
+.free-capture .capture-actions .status:empty { display: none; }
+.free-capture .capture-actions .status.error { color: var(--glass-error); }
+.free-capture .capture-actions button,
+.free-capture .capture-actions .recording {
+  color: inherit;
+  background: var(--glass-control);
+  border: 1px solid var(--glass-edge);
+  border-radius: 2px;
+}
+.free-capture .capture-actions button { padding: .48rem .65rem; }
+.free-capture .capture-actions #cameraStart,
+.free-capture .capture-actions #capture { background: var(--glass-primary); }
+.free-capture .capture-actions button:hover:not(:disabled) { background: var(--glass-hover); }
+.free-capture .capture-actions .recording { position: static; font-variant-numeric: tabular-nums; }
+.free-capture .capture-actions .motionbuttons { margin: .5rem 0 .35rem; }
+.free-capture .capture-actions .movement-archive {
+  margin: .45rem 0 0;
+  padding-top: .45rem;
+  border-color: var(--glass-edge);
+}
+.free-capture .capture-actions .importlabel { color: var(--glass-text); }
 .free-capture #archiveClips { display: flex; flex-wrap: wrap; gap: .35rem; }
 .archive-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .archive-actions #resultcount { color: var(--muted); }
@@ -244,5 +297,9 @@ body:has(.memory-screen:not([hidden])) { background: #0b1015; }
   .dive-quick { flex-direction: column; align-items: end; }
   .dive-hud { inset: auto .65rem .7rem .65rem; max-width: none; }
   .dive-inspector { inset: auto .65rem 4.4rem .65rem; width: auto; }
-  .free-capture .capture-actions { inset: auto .65rem .65rem; width: auto; }
+  .free-capture .capture-actions {
+    inset: .65rem .65rem auto auto;
+    width: min(17rem, calc(100% - 1.3rem));
+    max-height: calc(100% - 1.3rem);
+  }
 }

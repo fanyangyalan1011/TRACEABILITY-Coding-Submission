@@ -89,8 +89,54 @@ $('save').onclick=async()=>{$('save').disabled=true;try{await api('/api/blender/
 // Movement captures are transient. Only derived affinities and skeleton traces remain in memory.
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let captureCanvas=document.createElement('canvas');
 let bodyCameraRequest = 0;
+let captureGlassTimer = 0;
+const captureGlass = $('capture-actions');
+const glassSamples = document.createElement('canvas');
+glassSamples.width = 8;
+glassSamples.height = 6;
+const glassPixels = glassSamples.getContext('2d', {willReadFrequently:true});
+
+function updateCaptureGlass() {
+  const camera = $('camera');
+  if (!glassPixels || camera.readyState < 2 || document.hidden) return;
+  const {videoWidth, videoHeight} = camera;
+  const preview = camera.getBoundingClientRect();
+  const panel = captureGlass.getBoundingClientRect();
+  const scale = Math.min(preview.width / videoWidth, preview.height / videoHeight);
+  if (!scale || !panel.width || !panel.height) return;
+
+  // Sample only the camera image behind the panel, accounting for the contained, mirrored preview.
+  const imageLeft = preview.left + (preview.width - videoWidth * scale) / 2;
+  const imageTop = preview.top + (preview.height - videoHeight * scale) / 2;
+  const rightEdge = imageLeft + videoWidth * scale;
+  const left = Math.max(panel.left, imageLeft);
+  const right = Math.min(panel.right, rightEdge);
+  const top = Math.max(panel.top, imageTop);
+  const bottom = Math.min(panel.bottom, imageTop + videoHeight * scale);
+  if ((right - left) * (bottom - top) < panel.width * panel.height * .60 || right <= left || bottom <= top) {
+    delete captureGlass.dataset.glass;
+    return;
+  }
+
+  const {width, height} = glassSamples;
+  glassPixels.drawImage(camera, (rightEdge - right) / scale, (top - imageTop) / scale,
+    (right - left) / scale, (bottom - top) / scale, 0, 0, width, height);
+  const {data} = glassPixels.getImageData(0, 0, width, height);
+  glassPixels.clearRect(0, 0, width, height);
+  const lightness = [];
+  for (let i = 0; i < data.length; i += 4) {
+    lightness.push((data[i] * .2126 + data[i + 1] * .7152 + data[i + 2] * .0722) / 255);
+  }
+  lightness.sort((a, b) => a - b);
+  const shadow = lightness[Math.floor(lightness.length * .25)];
+  const threshold = captureGlass.dataset.glass === 'light' ? .46 : .58;
+  captureGlass.dataset.glass = shadow >= threshold ? 'light' : 'dark';
+}
+
 function stopCamera() {
   ++bodyCameraRequest;
+  clearInterval(captureGlassTimer);
+  delete captureGlass.dataset.glass;
   stream?.getTracks().forEach(track => track.stop());
   stream = null;
   $('camera').srcObject = null;
@@ -129,6 +175,8 @@ $('cameraStart').onclick = async () => {
     $('capture').disabled = false;
     $('cameraStart').hidden = true;
     status('motionstatus', '');
+    updateCaptureGlass();
+    captureGlassTimer = setInterval(updateCaptureGlass, 380);
   } catch (error) {
     if (request !== bodyCameraRequest) return;
     stopCamera();

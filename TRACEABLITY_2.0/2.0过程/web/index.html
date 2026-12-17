@@ -29,10 +29,12 @@
     <div class="bodyfield">
       <div id="capture-idle" class="capture-idle">Camera off</div>
       <video id="camera" autoplay playsinline muted aria-label="Camera preview" hidden></video>
-      <span class="recording" id="recording" role="timer" hidden></span>
     </div>
-    <div class="movementinstructions capture-actions">
-      <h2 id="movement-title">Body Movement</h2>
+    <div id="capture-actions" class="movementinstructions capture-actions">
+      <div class="capture-heading">
+        <h2 id="movement-title">Body Movement</h2>
+        <span class="recording" id="recording" role="timer" hidden></span>
+      </div>
       <div class="motionbuttons">
         <button id="cameraStart" type="button">Open camera ↗</button>
         <button id="capture" type="button" hidden disabled>Capture movement</button>
