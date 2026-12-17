@@ -2,6 +2,8 @@
 
 This draft runs the original TRACEABILITY website with updated Print Workbench and Spatial Memory steps. The landing page, written and recorded inputs, catalogue search, and fragment tools keep the original workflow.
 
+[Jupyter Notebook for the 2.0 revision](TRACEABILITY_2_0_Process.ipynb) · [Original coding notebook](../../TRACEABILITY_Coding_Works.ipynb)
+
 ## Run on your computer
 
 Set up the original project's Python environment and restore the coursework dataset and model checkpoints as described in the [submission README](../../README.md). From the repository root, use that same Python environment:
