@@ -14,6 +14,8 @@ export function mountDive({releaseExpressionCamera}) {
   const camera = new RoomCamera(find('dive-camera'));
   const initialRoom = tunnel.room.slice();
   const controls = find('dive-projection-controls');
+  const options = find('dive-options');
+  const menuButton = find('dive-menu-toggle');
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel(busName) : null;
   const windows = new Map();
   const keys = new Set();
@@ -46,6 +48,12 @@ export function mountDive({releaseExpressionCamera}) {
   let scanFrame = null;
   let scanVersion = 0;
   let scanning = false;
+
+  function setMenu(open, refocus = false) {
+    options.hidden = !open;
+    menuButton.setAttribute('aria-expanded', String(open));
+    if (refocus) menuButton.focus({preventScroll:true});
+  }
 
   function setStatus(value) {
     const element = find('dive-status');
@@ -128,7 +136,7 @@ export function mountDive({releaseExpressionCamera}) {
     else link.href = source.url;
     const detail = find('memory-detail');
     detail.hidden = false;
-    detail.scrollIntoView({block:'nearest', behavior:'instant'});
+    setMenu(false);
     title.focus({preventScroll:true});
     updateRoomEcho();
   }
@@ -161,6 +169,7 @@ export function mountDive({releaseExpressionCamera}) {
     } catch {
       // The fixed canvas fills the browser viewport when native fullscreen is unavailable.
     }
+    setMenu(true);
     find('dive-exit').focus({preventScroll:true});
   }
 
@@ -168,7 +177,7 @@ export function mountDive({releaseExpressionCamera}) {
     setProjection(false);
     if (document.fullscreenElement === stage) await document.exitFullscreen();
     if (current.length) {
-      stage.scrollIntoView({block:'center', behavior:'instant'});
+      setMenu(true);
       find('dive-project').focus({preventScroll:true});
     }
   }
@@ -225,7 +234,10 @@ export function mountDive({releaseExpressionCamera}) {
     busy = scanning = true;
     const version = ++scanVersion;
     setCameraButtons();
+    closeMemory();
+    setMenu(false);
     find('room-echo').hidden = false;
+    find('room-echo-title').focus({preventScroll:true});
     find('room-echo-view').hidden = true;
     find('room-echo-status').textContent = 'Checking the camera view for objects and related contours…';
     try {
@@ -237,7 +249,6 @@ export function mountDive({releaseExpressionCamera}) {
       find('room-echo-box').hidden = true;
       find('room-echo-view').hidden = false;
       find('room-echo-status').textContent = 'Point the camera at the room. The scan starts in two seconds.';
-      find('room-echo').scrollIntoView({block:'nearest', behavior:'instant'});
       await new Promise(resolve => setTimeout(resolve, 2000));
       if (version !== scanVersion || !visible) return;
       const frame = await camera.scanner.capture(camera.video);
@@ -249,7 +260,6 @@ export function mountDive({releaseExpressionCamera}) {
       if (version !== scanVersion || !visible) return;
       scanFrame = result;
       updateRoomEcho();
-      find('room-echo').scrollIntoView({block:'nearest', behavior:'instant'});
     } catch (error) {
       if (version === scanVersion) find('room-echo-status').textContent = `Room scan unavailable. ${error.message}`;
     } finally {
@@ -298,7 +308,7 @@ export function mountDive({releaseExpressionCamera}) {
     }
     if (!gestures && !room) camera.stop();
     setCameraButtons();
-    setStatus(gestures ? 'Face the camera briefly. Turn your head to look and sweep or reach to swim.'
+    setStatus(gestures ? 'Face the camera briefly to centre. Move one hand or both to swim.'
       : room ? 'Sampling colour near the edges of the camera frame. ' + manualHelp : manualHelp);
   }
 
@@ -358,7 +368,10 @@ export function mountDive({releaseExpressionCamera}) {
 
   find('dive-video-controls').hidden = !('MediaRecorder' in window && canvas.captureStream);
   find('traceMovie').onclick = recordClip;
+  menuButton.onclick = () => setMenu(options.hidden);
+  canvas.addEventListener('pointerdown', () => setMenu(false));
   find('dive-forward').onclick = () => {
+    setMenu(false);
     closeMemory();
     showApproach();
     target = null;
@@ -366,6 +379,7 @@ export function mountDive({releaseExpressionCamera}) {
     canvas.focus({preventScroll:true});
   };
   find('dive-overview').onclick = () => {
+    setMenu(false);
     target = null;
     speed = impulse = 0;
     setMoving(false);
@@ -376,6 +390,7 @@ export function mountDive({releaseExpressionCamera}) {
     canvas.focus({preventScroll:true});
   };
   find('dive-next').onclick = () => {
+    setMenu(false);
     closeMemory();
     showApproach();
     target = tunnel.nextMemory();
@@ -385,6 +400,7 @@ export function mountDive({releaseExpressionCamera}) {
     canvas.focus({preventScroll:true});
   };
   find('dive-surface').onclick = () => {
+    setMenu(false);
     closeMemory();
     showApproach();
     target = null;
@@ -405,11 +421,12 @@ export function mountDive({releaseExpressionCamera}) {
     image.alt = full ? source.title : `Detail from ${source.title}`;
   };
   find('memory-close').onclick = () => closeMemory(true);
-  find('dive-gestures').onclick = () => toggleCamera('pose');
-  find('dive-room').onclick = () => toggleCamera('room');
+  find('dive-gestures').onclick = () => { setMenu(false); toggleCamera('pose'); };
+  find('dive-room').onclick = () => { setMenu(false, true); toggleCamera('room'); };
   find('dive-scan').onclick = scanRoom;
   find('room-echo-clear').onclick = clearRoomScan;
   find('dive-centre').onclick = () => {
+    setMenu(false);
     camera.head.reset();
     headLook = null;
     tunnel.yaw = tunnel.pitch = 0;
@@ -424,6 +441,11 @@ export function mountDive({releaseExpressionCamera}) {
   });
 
   stage.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !options.hidden) {
+      event.preventDefault();
+      setMenu(false, true);
+      return;
+    }
     if (event.key === 'Escape' && projection && !document.fullscreenElement) exitProjection();
     if (event.target !== canvas) return;
     if (event.key.toLowerCase() === 'e' && nearby !== null) {
@@ -537,6 +559,7 @@ export function mountDive({releaseExpressionCamera}) {
       previousFrame = 0;
       if (visible && current.length) animation = requestAnimationFrame(animate);
       else {
+        setMenu(false);
         target = null;
         keys.clear();
         setMoving(false);

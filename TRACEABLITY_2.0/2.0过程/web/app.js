@@ -1,6 +1,5 @@
 import {artworkFragment, compose, extract, printCandidates, raster, structureGuide} from './contours.js';
 import {mountDive} from './dive.js';
-import {drawBodyGuide, fullBodyInFrame, makePoseLandmarker} from './camera.js';
 
 const $=id=>document.getElementById(id);let csrf='',selected=null,analysis=null,results=[],limit=24,sent=false,styleTimer,bridgeBusy=false,study,searchSeq=0,inputMode=null,movementToken=null,lastReading=null,stream=null,capturing=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,8 +8,39 @@ function status(id,text,error=false){$(id).textContent=text;$(id).className='sta
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;setTimeout(()=>$('toast').hidden=true,7000)}
 async function api(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Memory-Token':csrf},body:JSON.stringify(body)}:{});const d=await r.json();if(!r.ok||d?.error)throw Error(d.error||'Request failed');return d}
 const settings=()=>({gap:+$('gap').value,stroke:+$('stroke').value,scatter:+$('scatter').value});
-const motionSettings=()=>({query:$('query').value,use_words:$('usewords').checked,source:$('source').value,label:$('label').value,threshold:+$('threshold').value,limit});
-function showResults(d){$('expressionWorkspace').hidden=false;$('expressionFilters').hidden=false;results=d.items;renderPrintReading(d);$('resultcount').textContent=`${d.total} matches · ${results.length} shown`;$('querynote').textContent=d.input_mode==='movement'?`A ${d.movement.gesture.toLowerCase()} gesture suggests ${d.movement.mood.toLowerCase()}. These are artistic echoes, not detected feelings.`:(d.visual_query?`A visual reading of “${d.query}”. ${d.search_cues?.length ? `Search cues · ${d.search_cues.join(" / ")}` : "Results include catalogue matches and visual affinities."}`:'Browse selected museum images.');$('results').innerHTML=results.map((x,i)=>`<button class="card ${selected?.id===x.id?'selected':''}" data-result="${i}" aria-label="Inspect ${esc(x.title)}"><div class="imagewrap"><img src="${file(x.thumbnail||x.path)}" alt="${esc(x.title)}" loading="lazy"></div><div class="cardbody"><div class="tags"><span>${esc(x.source)}</span><span>${x.score!=null?x.score.toFixed(3):''}</span></div><h3>${esc(x.title)}</h3><p>${esc(x.creator)} ${esc(x.date)}</p></div></button>`).join('')||'<div class="empty">No echoes with these filters. Try a wider collection or lower the minimum closeness.</div>';$('more').hidden=d.total<=results.length;document.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>select(results[+b.dataset.result],true))}
+const motionSettings=()=>({query:'',use_words:false,source:$('source').value,label:$('label').value,threshold:+$('threshold').value,limit});
+function showResults(data) {
+  const movement = data.input_mode === 'movement';
+  $('expressionWorkspace').hidden = false;
+  $('expressionFilters').hidden = false;
+  $('expressionWorkspace').classList.toggle('body-results', movement);
+  $('archive-title').textContent = movement ? 'Related artworks' : 'Visual echoes';
+  $('motionPrint').hidden = !movement;
+  results = data.items;
+  renderPrintReading(data);
+  $('resultcount').textContent = `${data.total} matches · ${results.length} shown`;
+  $('querynote').hidden = movement;
+  $('querynote').textContent = data.visual_query
+    ? `A visual reading of “${data.query}”. ${data.search_cues?.length ? `Search cues · ${data.search_cues.join(' / ')}` : 'Results include catalogue matches and visual affinities.'}`
+    : 'Browse selected museum images.';
+  $('results').innerHTML = results.map((item, i) =>
+    `<button class="card ${selected?.id===item.id?'selected':''}" data-result="${i}" aria-label="Inspect ${esc(item.title)}"><div class="imagewrap"><img src="${file(item.thumbnail||item.path)}" alt="${esc(item.title)}" loading="lazy"></div><div class="cardbody"><div class="tags"><span>${esc(item.source)}</span><span>${item.score!=null?item.score.toFixed(3):''}</span></div><h3>${esc(item.title)}</h3><p>${esc(item.creator)} ${esc(item.date)}</p></div></button>`
+  ).join('') || '<div class="empty">No matches with these filters. Try a wider collection or lower the minimum closeness.</div>';
+  $('more').hidden = data.total <= results.length;
+  for (const button of document.querySelectorAll('[data-result]')) {
+    button.onclick = () => select(results[Number(button.dataset.result)], true);
+  }
+}
+
+function showMovementResults(data) {
+  movementToken = data.movement_token;
+  lastReading = data.movement;
+  showResults(data);
+  const top = $('archive').getBoundingClientRect().top + window.scrollY - 24;
+  window.scrollTo({top:Math.max(0, top), behavior:'instant'});
+  $('archive-title').focus({preventScroll:true});
+}
+
 async function search(reset=true){if(inputMode==='movement'&&movementToken)return searchMovement(reset);if(reset){limit=24;clearPrintInput()}const ticket=++searchSeq;$('search').disabled=true;$('resultcount').textContent='Listening to the words…';try{const q=new URLSearchParams({query:$('query').value,source:$('source').value,kind:'image',diverse:'1',label:$('label').value,threshold:$('threshold').value,limit,interpret:$('localInterpretation').checked?'local':''});const d=await api('/api/search?'+q);if(ticket!==searchSeq)return;showResults(d)}catch(e){toast(e.message);$('resultcount').textContent='Try another expression.'}finally{if(ticket===searchSeq)$('search').disabled=false}}
 async function select(item,focus=false){if(focus) printLeadId=item.id;selected=item;analysis=null;sent=false;$('save').disabled=true;$('analysis').hidden=false;$('send').disabled=true;$('analysisviews').innerHTML='';$('fragments').innerHTML='';$('analysisstatus').textContent='';$('analyze').disabled=false;$('selection').innerHTML=`<img class="selectedimg" src="${file(item.remote_image||item.path)}" alt="${esc(item.title)}"><h3>${esc(item.title)}</h3><p class="tiny">${esc(item.creator)} ${esc(item.date)}<br>${esc(item.source)} · ${esc(item.id)}</p>`;document.querySelectorAll('[data-result]').forEach(b=>b.classList.toggle('selected',results[+b.dataset.result].id===item.id));try{let a=await api('/api/analysis?id='+encodeURIComponent(item.id));if(a)renderAnalysis(a);else status('analysisstatus','Find its fragments, then choose which traces to keep.')}catch(e){status('analysisstatus',e.message,true)}if(focus&&window.innerWidth<760)$('fragmentTools').scrollIntoView({behavior:'smooth',block:'start'})}
 function renderAnalysis(a){analysis=a;status('analysisstatus',`${a.mask_count} regions · ${a.width} × ${a.height}px. The full frame is preserved.`);$('analysisviews').innerHTML=`<div class="twoviews"><figure style="margin:0"><img src="${file(a.edges)}" alt="Full-frame edges"><figcaption class="tiny">Contour</figcaption></figure><figure style="margin:0"><img src="${file(a.overlay)}" alt="SAM regions"><figcaption class="tiny">Regions</figcaption></figure></div>`;$('fragments').innerHTML=a.fragments.map(f=>`<label class="frag"><input type="checkbox" value="${f.id}" ${f.default_selected?'checked':''} aria-label="Include fragment ${f.id}"><img src="${file(f.path)}" alt="Fragment ${f.id}"><small>TRACE ${String(f.id+1).padStart(2,'0')}</small></label>`).join('');$('send').disabled=false}
@@ -59,85 +89,129 @@ $('save').onclick=async()=>{$('save').disabled=true;try{await api('/api/blender/
 // Movement captures are transient. Only derived affinities and skeleton traces remain in memory.
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let captureCanvas=document.createElement('canvas');
 let bodyCameraRequest = 0;
-let bodyModel = null;
-let bodyModelLoading = null;
-let bodyPoints = null;
-let bodyPreviewFrame = -1;
-let bodyPreviewTime = 0;
-let bodyReference = 'open';
-const bodyCanvas = $('body-guide');
-const bodyContext = bodyCanvas.getContext('2d');
+function stopCamera() {
+  ++bodyCameraRequest;
+  stream?.getTracks().forEach(track => track.stop());
+  stream = null;
+  $('camera').srcObject = null;
+  $('camera').hidden = true;
+  $('capture-idle').hidden = false;
+  $('cameraStop').hidden = true;
+  $('capture').hidden = true;
+  $('capture').disabled = true;
+  $('cameraStart').hidden = false;
+  $('cameraStart').disabled = false;
+}
 
-for (const button of document.querySelectorAll('[data-body-reference]')) {
-  button.onclick = () => {
-    bodyReference = button.dataset.bodyReference;
-    for (const choice of document.querySelectorAll('[data-body-reference]')) {
-      choice.setAttribute('aria-pressed', String(choice === button));
+$('cameraStop').onclick = stopCamera;
+$('cameraStart').onclick = async () => {
+  if (capturing) return;
+  stopCamera();
+  const request = bodyCameraRequest;
+  $('cameraStart').disabled = true;
+  status('motionstatus', 'Waiting for camera permission…');
+  try {
+    const capture = await navigator.mediaDevices.getUserMedia({
+      video:{width:{ideal:640},height:{ideal:480},facingMode:'user'}, audio:false,
+    });
+    if (request !== bodyCameraRequest || inputMode !== 'movement') {
+      capture.getTracks().forEach(track => track.stop());
+      return;
     }
-  };
-}
-
-async function startBodyPreview() {
-  if (bodyModel || bodyModelLoading) return;
-  bodyModelLoading = makePoseLandmarker();
-  try { bodyModel = await bodyModelLoading; }
-  catch {
-    if (stream) {
-      $('body-coverage').hidden = false;
-      $('body-coverage').textContent = 'Live guide unavailable. Keep your whole body in view before capturing.';
-    }
-  } finally { bodyModelLoading = null; }
-}
-
-function drawBodyPreview(now) {
-  requestAnimationFrame(drawBodyPreview);
-  if ($('movepanel').hidden || document.hidden || now - bodyPreviewTime < 100) return;
-  bodyPreviewTime = now;
-  const video = $('camera');
-  const coverage = $('body-coverage');
-  if (stream && bodyModel && video.readyState >= 2 && bodyPreviewFrame !== video.currentTime) {
-    bodyPreviewFrame = video.currentTime;
-    try { bodyPoints = bodyModel.detectForVideo(video, now).landmarks[0] || null; }
-    catch { bodyPoints = null; }
-    const hint = fullBodyInFrame(bodyPoints) ? 'Full body in view. Follow the reference, then move.'
-      : bodyPoints ? 'Step back until your head, hands and feet are visible.'
-      : 'Stand in view so the guide can follow your body.';
-    coverage.hidden = false;
-    if (coverage.textContent !== hint) coverage.textContent = hint;
+    stream = capture;
+    $('camera').srcObject = stream;
+    $('camera').hidden = false;
+    $('capture-idle').hidden = true;
+    $('cameraStop').hidden = false;
+    await $('camera').play();
+    if (request !== bodyCameraRequest) return;
+    $('capture').hidden = false;
+    $('capture').disabled = false;
+    $('cameraStart').hidden = true;
+    status('motionstatus', '');
+  } catch (error) {
+    if (request !== bodyCameraRequest) return;
+    stopCamera();
+    status('motionstatus', 'Camera unavailable. You can also import a recording. ' + error.message, true);
   }
-  const {clientWidth:width, clientHeight:height} = bodyCanvas;
-  if (!width || !height) return;
-  const ratio = Math.min(devicePixelRatio, 2);
-  const w = Math.round(width * ratio), h = Math.round(height * ratio);
-  if (bodyCanvas.width !== w || bodyCanvas.height !== h) {
-    bodyCanvas.width = w;
-    bodyCanvas.height = h;
-  }
-  bodyContext.setTransform(ratio, 0, 0, ratio, 0, 0);
-  bodyContext.clearRect(0, 0, width, height);
-  const aspect = stream && video.videoWidth ? video.videoWidth / video.videoHeight : width / height;
-  const viewWidth = Math.min(width, height * aspect), viewHeight = Math.min(height, width / aspect);
-  drawBodyGuide(bodyContext, width, height, stream ? bodyPoints : null, {
-    x:(width - viewWidth) / 2, y:(height - viewHeight) / 2, width:viewWidth, height:viewHeight,
-  }, bodyReference);
-}
+};
 
-function stopCamera(){++bodyCameraRequest;if(stream)stream.getTracks().forEach(t=>t.stop());bodyPreviewFrame=-1;bodyPoints=null;$('body-coverage').hidden=true;stream=null;$('camera').srcObject=null;$('camera').hidden=true;$('cameraStop').hidden=true;$('capture').disabled=true;$('cameraStart').disabled=false;}
-$('cameraStop').onclick=stopCamera;
-$('cameraStart').onclick=async()=>{try{stopCamera();const request=bodyCameraRequest;$('cameraStart').disabled=true;status('motionstatus','Waiting for camera permission. Allow the browser prompt; Chrome is recommended.');const capture=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'},audio:false});if(request!==bodyCameraRequest||inputMode!=='movement'){capture.getTracks().forEach(t=>t.stop());return}stream=capture;$('camera').srcObject=stream;$('camera').hidden=false;await $('camera').play();$('capture').disabled=false;$('cameraStop').hidden=false;$('cameraStart').disabled=true;status('motionstatus','Imitate the reference pose, then move for six seconds.');startBodyPreview()}catch(e){stopCamera();status('motionstatus','Camera access was not available. You can import a movement instead. '+e.message,true)}};
 function frameFrom(element){const w=element.videoWidth,h=element.videoHeight;if(!w||!h)throw Error('The camera or movement is not ready.');const ratio=Math.min(640/w,480/h,1);captureCanvas.width=Math.round(w*ratio);captureCanvas.height=Math.round(h*ratio);captureCanvas.getContext('2d').drawImage(element,0,0,captureCanvas.width,captureCanvas.height);return captureCanvas.toDataURL('image/jpeg',.7)}
-async function processMovement(frames,times){clearPrintInput();const ticket=++searchSeq;$('resultcount').textContent='Reading the gesture…';status('motionstatus','Reading posture, rhythm and visual affinities…');try{const d=await api('/api/movement',{frames,times,...motionSettings()});frames.length=0;captureCanvas.width=1;captureCanvas.height=1;if(ticket!==searchSeq)return;movementToken=d.movement_token;lastReading=d.movement;showReading(d.movement);showResults(d);status('motionstatus',`${d.movement.observations} clear poses. “${d.movement.mood}” is an artistic association with the gesture.`)}catch(e){frames.length=0;captureCanvas.width=1;captureCanvas.height=1;status('motionstatus',e.message,true);$('resultcount').textContent='Try another gesture.'}finally{capturing=false;$('capture').disabled=!stream;$('motionfile').disabled=false;$('recording').hidden=true}}
-$('capture').onclick=async()=>{if(!stream||capturing)return;capturing=true;$('capture').disabled=true;$('motionfile').disabled=true;$('recording').hidden=false;let frames=[],times=[],start=performance.now();try{while(stream&&performance.now()-start<6000&&frames.length<24){frames.push(frameFrom($('camera')));times.push((performance.now()-start)/1000);$('recording').textContent=`${Math.max(0,6-(performance.now()-start)/1000).toFixed(1)}s`;$('recording').classList.add('recordpulse');await sleep(300)}stopCamera();if(frames.length<3)throw Error('The capture ended too soon. Try a full six-second gesture.');await processMovement(frames,times)}catch(e){stopCamera();frames.length=0;capturing=false;status('motionstatus',e.message,true)}finally{$('recording').hidden=true;$('motionfile').disabled=false}};
+async function processMovement(frames, times) {
+  clearPrintInput();
+  const ticket = ++searchSeq;
+  status('motionstatus', 'Finding related artworks…');
+  try {
+    const data = await api('/api/movement',{frames,times,...motionSettings()});
+    if (ticket !== searchSeq) return;
+    status('motionstatus', '');
+    showMovementResults(data);
+  } catch (error) {
+    if (ticket === searchSeq) status('motionstatus', error.message, true);
+  } finally {
+    frames.length = 0;
+    captureCanvas.width = captureCanvas.height = 1;
+    capturing = false;
+    $('capture').disabled = !stream;
+    $('motionfile').disabled = false;
+    $('recording').hidden = true;
+  }
+}
+
+$('capture').onclick = async () => {
+  if (!stream || capturing) return;
+  capturing = true;
+  $('capture').disabled = true;
+  $('motionfile').disabled = true;
+  const countdown = $('recording');
+  countdown.classList.remove('recordpulse');
+  countdown.hidden = false;
+  let frames = [], times = [];
+  try {
+    for (let remaining = 3; remaining > 0 && stream; remaining--) {
+      countdown.textContent = String(remaining);
+      await sleep(1000);
+    }
+    if (!stream) return;
+    const start = performance.now();
+    countdown.classList.add('recordpulse');
+    while (stream && performance.now() - start < 6000 && frames.length < 24) {
+      frames.push(frameFrom($('camera')));
+      times.push((performance.now() - start) / 1000);
+      countdown.textContent = `Recording · ${Math.ceil(Math.max(0,6-(performance.now()-start)/1000))}s`;
+      await sleep(300);
+    }
+    if (!stream) return;
+    stopCamera();
+    if (frames.length < 3) throw Error('The capture ended too soon. Please try again.');
+    await processMovement(frames, times);
+  } catch (error) {
+    stopCamera();
+    status('motionstatus', error.message, true);
+  } finally {
+    frames.length = 0;
+    capturing = false;
+    countdown.hidden = true;
+    $('motionfile').disabled = false;
+  }
+};
 $('motionfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;stopCamera();if(capturing)return;capturing=true;$('motionfile').disabled=true;let url=URL.createObjectURL(f),element=document.createElement('video'),frames=[],times=[];element.muted=true;element.playsInline=true;element.preload='auto';try{element.src=url;await new Promise((res,rej)=>{element.onloadedmetadata=res;element.onerror=()=>rej(Error('This movement format could not be read. Try an MP4 clip.'))});if(!Number.isFinite(element.duration)||element.duration<.5)throw Error('Choose a short, finite-duration movement clip.');let duration=Math.min(element.duration,10);for(let i=0;i<20;i++){const t=Math.min(duration-.05,i*duration/20);await new Promise((res,rej)=>{element.onseeked=res;element.onerror=()=>rej(Error('Unable to read movement frames.'));element.currentTime=t+.001});frames.push(frameFrom(element));times.push(t);status('motionstatus',`Reading movement ${i+1}/20…`)}await processMovement(frames,times)}catch(e){frames.length=0;status('motionstatus',e.message,true)}finally{URL.revokeObjectURL(url);element.removeAttribute('src');element.load();$('motionfile').value='';$('motionfile').disabled=false;capturing=false}};
-function showReading(m){$('movementreading').hidden=false;$('mood').textContent=m.mood;$('gesture').textContent=m.gesture;$('energy').textContent=m.energy==='held'?'A held moment':m.energy==='flowing'?'A flowing rhythm':'A quick rhythm';$('fieldlabel').textContent=m.archive_title ? 'Archive · '+m.archive_title : 'The gesture remains as a trace.';}
-async function searchMovement(reset=true){if(!movementToken)return;if(reset){limit=24;clearPrintInput()}const ticket=++searchSeq;try{$('resultcount').textContent='Following the trace…';const d=await api('/api/movement',{token:movementToken,...motionSettings()});if(ticket!==searchSeq)return;lastReading=d.movement;showReading(d.movement);showResults(d)}catch(e){toast(e.message)}}
-$('searchmovement').onclick=()=>searchMovement();$('usewords').onchange=()=>{if(movementToken)searchMovement()};window.addEventListener('beforeunload',stopCamera);
-// A restrained constellation, driven by the measured pose after a capture.
-const field=$('field'),ctx=field.getContext('2d');let pointer={x:.5,y:.5},lastDraw=0;field.onpointermove=e=>{let r=field.getBoundingClientRect();pointer={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}};
-const bones=[[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]];
-function draw(t){requestAnimationFrame(draw);if(t-lastDraw<40||document.hidden||$('movepanel').hidden)return;lastDraw=t;let r=field.getBoundingClientRect();if(!r.width)return;let d=Math.min(devicePixelRatio,2);if(field.width!==Math.round(r.width*d)||field.height!==Math.round(r.height*d)){field.width=r.width*d;field.height=r.height*d}ctx.setTransform(d,0,0,d,0,0);const w=r.width,h=r.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle='rgba(170,195,186,.10)';ctx.lineWidth=.5;for(let i=0;i<55;i++){let x=(Math.sin(i*18.2)*.5+.5)*w,y=(Math.cos(i*8.7)*.5+.5)*h;ctx.fillStyle='rgba(190,208,196,.35)';ctx.fillRect(x,y,1,1);if(Math.hypot(x-pointer.x*w,y-pointer.y*h)<100){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(pointer.x*w,pointer.y*h);ctx.stroke()}}let poses=lastReading?.poses;if(poses?.length){let current=poses[Math.floor(t/160)%poses.length].points;for(let trail=0;trail<6;trail++){let p=poses[(Math.floor(t/160)-trail+poses.length*10)%poses.length].points;ctx.strokeStyle=`rgba(215,160,125,${.65-trail*.09})`;ctx.lineWidth=trail?1:2;for(let [a,b] of bones){if(p[a][2]<.35||p[b][2]<.35)continue;ctx.beginPath();ctx.moveTo((1-p[a][0])*w,p[a][1]*h);ctx.lineTo((1-p[b][0])*w,p[b][1]*h);ctx.stroke()}}}else{ctx.strokeStyle='rgba(215,160,125,.45)';ctx.lineWidth=1;for(let n=0;n<3;n++){ctx.beginPath();for(let i=0;i<120;i++){let a=i/119*Math.PI*2,x=w*.5+Math.cos(a)*(70+n*20)+Math.sin(a*3+t/2000)*12,y=h*.46+Math.sin(a)*(105-n*15);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath();ctx.stroke()}}}
-requestAnimationFrame(draw);
-requestAnimationFrame(drawBodyPreview);
+async function searchMovement(reset = true) {
+  if (!movementToken) return;
+  if (reset) { limit = 24; clearPrintInput(); }
+  const ticket = ++searchSeq;
+  $('resultcount').textContent = 'Finding related artworks…';
+  try {
+    const data = await api('/api/movement',{token:movementToken,...motionSettings()});
+    if (ticket !== searchSeq) return;
+    lastReading = data.movement;
+    showResults(data);
+  } catch (error) {
+    if (ticket === searchSeq) toast(error.message);
+  }
+}
+window.addEventListener('beforeunload',stopCamera);
+
 (async()=>{try{const d=await api('/api/inventory');csrf=d.csrf;study={...d.study,thumbnail:d.study.path};$('counts').textContent=`${d.inventory.counts.image} museum images`;$('source').innerHTML='<option value="all">All collections</option>'+d.sources.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');$('label').innerHTML='<option value="all">Any affinity</option>'+d.labels.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');await select(study);if(inputMode==='words')await search()}catch(e){toast(e.message)}})();
 
 let printReading = null;
@@ -154,13 +228,17 @@ function isMemoryRoute() {
 function showMemoryPane(pane, focus = false) {
   memoryPane = pane;
   const explore = pane === 'space';
+  $('studio').classList.toggle('memory-exploring', explore);
   $('memory-png-pane').hidden = explore;
   $('memory-space-pane').hidden = !explore;
   $('memory-png-view').setAttribute('aria-pressed', String(!explore));
   $('memory-space-view').setAttribute('aria-pressed', String(explore));
   $('memory-route-source').hidden = !explore || !$('memory-route-source').textContent;
   dive.setVisible(explore && isMemoryRoute() && !$('spatialReady').hidden);
-  if (focus && explore) $('traceSpace').focus({preventScroll:true});
+  if (focus) {
+    window.scrollTo({top:0, behavior:'instant'});
+    if (explore) $('traceSpace').focus({preventScroll:true});
+  }
 }
 
 function syncMemoryRoute(focus = false) {
@@ -287,7 +365,7 @@ function renderPrintReading(data) {
     clearPrintInput();
     printReading = {mode:movement ? 'movement' : 'words', token, query};
   }
-  $('printInput').textContent = movement ? `Movement · ${data.movement.archive_title || data.movement.gesture}` : `Words · ${query || 'Browse'}`;
+  $('printInput').textContent = movement ? 'Body Movement' : `Words · ${query || 'Browse'}`;
   syncPrintButtons();
 }
 
@@ -376,7 +454,7 @@ function renderSpatialSources(sources) {
 $('generatePrint').onclick = () => generatePrint();
 $('wordPrint').onclick = $('motionPrint').onclick = () => generatePrint();
 
-$('memory-png-view').onclick = () => showMemoryPane('print');
+$('memory-png-view').onclick = () => showMemoryPane('print', true);
 $('memory-space-view').onclick = () => showMemoryPane('space', true);
 for (const id of ['open-memory', 'continueSpatial']) {
   $(id).onclick = event => {
@@ -601,44 +679,26 @@ startThoughtAnimation();
 revealLinkedWorkspace();
 
 let archiveSearchTicket = 0;
-$('recordArchiveMovement').onclick = () => {
-  $('cameraStart').scrollIntoView({block:'center'});
-  $('cameraStart').focus({preventScroll:true});
-};
 async function findArchiveClips() {
   const ticket = ++archiveSearchTicket;
   try {
-    const query = $('archiveQuery').value.trim();
-    const matches = await api('/api/movement-archive?'+new URLSearchParams({query}));
+    const clips = await api('/api/movement-archive');
     if (ticket !== archiveSearchTicket) return;
-    const clips = matches.length || !query ? matches : await api('/api/movement-archive');
-    if (ticket !== archiveSearchTicket) return;
-    const unmatched = Boolean(query && !matches.length);
-    $('archiveFallback').hidden = !unmatched;
-
     $('archiveClips').replaceChildren();
-    for (const clip of clips) {
+    for (const [index, clip] of clips.entries()) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'quiet';
-      button.textContent = `${clip.title} · ${clip.duration}s`;
+      button.textContent = `Sample ${String(index + 1).padStart(2, '0')}`;
       button.onclick = () => chooseArchiveClip(clip.id);
       $('archiveClips').append(button);
     }
-    if (!unmatched) {
-      status('archiveStatus',clips.length ? '' : 'No recorded movements are available.');
-      return;
-    }
-    status('archiveStatus',`Looking for museum images related to “${query}”…`);
-    const resultTicket = ++searchSeq;
-    const related = await api('/api/search?'+new URLSearchParams({query,kind:'image',limit:24}));
-    if (ticket !== archiveSearchTicket || resultTicket !== searchSeq || inputMode !== 'movement') return;
-    showResults(related);
-    status('archiveStatus',`No recorded clip for “${query}”. Related museum images are shown in Visual Echoes. The buttons above are other recorded movements.`);
+    status('archiveStatus', clips.length ? '' : 'No recordings are available.');
   } catch (error) {
     if (ticket === archiveSearchTicket) status('archiveStatus',error.message,true);
   }
 }
+
 async function chooseArchiveClip(id) {
   ++archiveSearchTicket;
   if (capturing) {
@@ -649,24 +709,18 @@ async function chooseArchiveClip(id) {
   clearPrintInput();
   limit = 24;
   const ticket = ++searchSeq;
-  status('archiveStatus','Finding echoes for this movement…');
+  status('archiveStatus','Finding related artworks…');
   try {
     const data = await api('/api/movement',{token:'archive:'+id,...motionSettings()});
     if (ticket !== searchSeq || inputMode !== 'movement') return;
-    movementToken = data.movement_token;
-    lastReading = data.movement;
-    showReading(lastReading);
-    showResults(data);
-    status('archiveStatus','Previewing the recorded pose above.');
+    status('archiveStatus','');
+    $('movementArchive').open = false;
+    showMovementResults(data);
   } catch (error) {
     if (ticket === searchSeq) status('archiveStatus',error.message,true);
   }
 }
+
 $('movementArchive').ontoggle = () => {
   if ($('movementArchive').open) findArchiveClips();
 };
-$('archiveSearch').onsubmit = event => {
-  event.preventDefault();
-  findArchiveClips();
-};
-

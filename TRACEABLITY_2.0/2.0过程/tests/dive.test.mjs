@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {extract, paper, printCandidates, structureGuide} from '../web/contours.js';
-import {fullBodyInFrame, HeadLook, roomCategory, roomEntity, roomShape, StrokeReader} from '../web/camera.js';
+import {HeadLook, roomCategory, roomEntity, roomShape, StrokeReader} from '../web/camera.js';
 import {depthInk, Tunnel} from '../web/tunnel.js';
 
 function linePrint() {
@@ -165,14 +165,6 @@ test('the lead artwork can guide an ascent along a table leg and across its surf
   assert.ok(end[1] < start[1]);
 });
 
-test('full-body framing verifies ankles alongside the face, hips, and arms', () => {
-  const point = {x:.5,y:.5,visibility:1};
-  const points = Array.from({length:33}, () => ({...point}));
-  assert.equal(fullBodyInFrame(points), true);
-  points[28].y = 1.03;
-  assert.equal(fullBodyInFrame(points), false);
-});
-
 test('calibrated head look steers while a neutral pose remains still', () => {
   const head = new HeadLook();
   const p = (x, y) => ({x,y,visibility:.95});
@@ -199,6 +191,26 @@ test('two alternating forward reaches form a swim stroke', () => {
   assert.equal(reader.read(left, 230), null);
   assert.equal(reader.read(right, 620), 'Swim');
   assert.equal(reader.read(right, 850), null);
+});
+
+test('either hand can propel the camera without its opposite arm, and a held hand fires once', () => {
+  for (const side of [0, 1]) {
+    const reader = new StrokeReader();
+    const onlyArm = mode => {
+      const points = pose(mode);
+      for (const i of [11, 13, 15]) points[i + 1 - side] = undefined;
+      return points;
+    };
+    reader.read(onlyArm('rest'), 0);
+    reader.read(onlyArm('rest'), 130);
+    assert.equal(reader.read(onlyArm('reach'), 260), null);
+    assert.equal(reader.read(onlyArm('reach'), 380), 'One-hand stroke');
+    assert.equal(reader.read(onlyArm('reach'), 1100), null);
+    reader.read(onlyArm('rest'), 1200);
+    reader.read(onlyArm('rest'), 1300);
+    reader.read(onlyArm('reach'), 1410);
+    assert.equal(reader.read(onlyArm('reach'), 1520), 'One-hand stroke');
+  }
 });
 
 test('room mapping prefers a matching class and compares structure when the class is absent', () => {

@@ -40,6 +40,39 @@ export class StrokeReader {
     this.lastReach = [false, false];
     this.previousSide = null;
     this.previousReach = -Infinity;
+    this.arms = Array.from({length:2}, () => ({rest:0, held:0}));
+  }
+
+  singleArm(points, now) {
+    const shoulders = visiblePoint(points, 11) && visiblePoint(points, 12)
+      ? distance(points[11], points[12]) : 0;
+    let ready = false;
+    for (const side of [0, 1]) {
+      const state = this.arms[side];
+      if (!visiblePoint(points, 11 + side) || !visiblePoint(points, 15 + side)) {
+        state.rest = state.held = 0;
+        continue;
+      }
+      const shoulder = points[11 + side], wrist = points[15 + side];
+      const torso = visiblePoint(points, 23 + side) ? distance(shoulder, points[23 + side]) : 0;
+      const scale = Math.max(.19, shoulders, torso * .72 || .27);
+      const elbow = points[13 + side];
+      const armOpen = !visiblePoint(points, 13 + side) || angle(shoulder, elbow, wrist) < -.42;
+      const withinHeight = wrist.y < shoulder.y + scale * .92;
+      const reach = shoulder.z - wrist.z > scale * .69;
+      const sweep = Math.abs(wrist.x - shoulder.x) > scale * .90;
+      const engaged = withinHeight && armOpen && distance(shoulder, wrist) > scale * 1.08 && (reach || sweep);
+      if (!engaged) {
+        state.rest = Math.min(3, state.rest + 1);
+        state.held = 0;
+      } else if (++state.held === 2 && state.rest >= 2) {
+        state.rest = 0;
+        ready = true;
+      }
+    }
+    if (!ready || now - this.lastStroke < 460) return null;
+    this.lastStroke = now;
+    return 'One-hand stroke';
   }
 
   read(points, now) {
@@ -48,11 +81,11 @@ export class StrokeReader {
       this.neutral = 0;
       this.lastReach = [false, false];
       this.previousSide = null;
-      return null;
+      return this.singleArm(points, now);
     }
     const [ls, rs, le, re, lw, rw] = indices.map(i => points[i]);
     const shoulder = distance(ls, rs);
-    if (shoulder < .12) return null;
+    if (shoulder < .12) return this.singleArm(points, now);
     const extended = angle(ls, le, lw) < -.53 && angle(rs, re, rw) < -.53;
     const separation = Math.abs(lw.x - rw.x) / shoulder;
     const forward = (ls.z - lw.z) / shoulder > .58 && (rs.z - rw.z) / shoulder > .58;
@@ -67,16 +100,18 @@ export class StrokeReader {
     this.lastReach = reaches;
     if (!bothArms) {
       this.neutral = Math.min(3, this.neutral + 1);
-      if (side < 0) return null;
+      if (side < 0) return this.singleArm(points, now);
       const gap = now - this.previousReach;
       const alternating = !reaches[1 - side] && this.previousSide !== null &&
         side !== this.previousSide && gap > 170 && gap < 1450;
       this.previousSide = side;
       this.previousReach = now;
-      if (!alternating || now - this.lastStroke < 470) return null;
+      if (!alternating || now - this.lastStroke < 470) return this.singleArm(points, now);
       this.lastStroke = now;
+      this.arms[side].rest = 0;
       return 'Swim';
     }
+    for (const arm of this.arms) arm.rest = arm.held = 0;
     if (this.neutral < 2 || now - this.lastStroke < 470) return null;
     this.lastStroke = now;
     this.previousSide = null;
@@ -197,47 +232,6 @@ export class HeadLook {
     const bodyYaw = deadZone(shoulders - this.neutral[2], .12) * .63;
     return {yaw:limit(headYaw + bodyYaw), pitch:limit(deadZone(pitch - this.neutral[1], .065) * 2.5)};
   }
-}
-
-const previewBones = [[7,0],[0,8],[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],
-  [12,24],[23,24],[23,25],[25,27],[27,31],[24,26],[26,28],[28,32]];
-const wholeBody = [0,11,12,13,14,15,16,23,24,25,26,27,28];
-
-export function fullBodyInFrame(points) {
-  return wholeBody.every(i => visiblePoint(points, i, .46) && points[i].x > .015 &&
-    points[i].x < .985 && points[i].y > .012 && points[i].y < .99);
-}
-
-const referenceBase = {0:[.5,.14],7:[.45,.13],8:[.55,.13],11:[.39,.26],12:[.61,.26],
-  23:[.44,.52],24:[.56,.52],25:[.4,.71],26:[.61,.71],27:[.35,.88],28:[.65,.88],31:[.30,.91],32:[.70,.91]};
-const imitation = {
-  open:{13:[.24,.28],14:[.76,.28],15:[.08,.23],16:[.92,.23]},
-  reach:{13:[.30,.41],14:[.69,.18],15:[.36,.47],16:[.82,.075]},
-  fold:{13:[.28,.40],14:[.72,.40],15:[.54,.37],16:[.46,.37]},
-};
-
-export function drawBodyGuide(ctx, width, height, points, bounds, modelName) {
-  function draw(map, colour, thickness) {
-    ctx.strokeStyle = colour;
-    ctx.lineWidth = thickness;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (const [from, to] of previewBones) {
-      const a = map(from), b = map(to);
-      if (!a || !b) continue;
-      ctx.moveTo(...a);
-      ctx.lineTo(...b);
-    }
-    ctx.stroke();
-  }
-  const reference = {...referenceBase, ...imitation[modelName]};
-  const w = Math.min(bounds.width, bounds.height * .78);
-  const x = bounds.x + (bounds.width - w) / 2;
-  draw(i => reference[i] && [x + reference[i][0] * w, bounds.y + reference[i][1] * bounds.height],
-    points ? '#e0b58f93' : '#e0b58fcc', Math.max(1.2, width / 310));
-  if (points) draw(i => visiblePoint(points, i) && [
-    bounds.x + (1 - points[i].x) * bounds.width, bounds.y + points[i].y * bounds.height,
-  ], fullBodyInFrame(points) ? '#e3f7dd' : '#f5e4cf', Math.max(1.8, height / 205));
 }
 
 const categories = [

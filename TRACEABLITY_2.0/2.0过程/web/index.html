@@ -24,19 +24,33 @@
 <p class="expression-intro">Turn a thought or gesture into a print using works from the V&amp;A, Tate and Met.</p>
 <span id="counts" class="tiny" hidden></span>
 <div id="wordpanel" class="input-panel" hidden tabindex="-1"><form id="searchform"><label for="query">Leave a thought here.</label><div class="queryrow"><input id="query" value="I miss you" placeholder="A word, a sentence, a feeling…" autocomplete="off"><button id="search" type="submit">Find its echoes ↗</button></div></form><label class="check"><input id="localInterpretation" type="checkbox" checked> Interpret words with Ollama</label><div class="presets"><button data-query="I miss you">I miss you</button><button data-query="Hug you">Hug you</button><button data-query="a person reaching out">Reach for someone</button><button data-query="two people holding hands">Hold my hand</button><button data-query="a lonely person">A quiet absence</button></div><button type="button" id="wordPrint" class="mode-print" disabled>Generate from words ↘</button></div>
-<div id="movepanel" class="input-panel" hidden tabindex="-1"><div class="movementstage"><div class="bodyfield"><canvas id="field" aria-label="Movement constellation"></canvas><video id="camera" autoplay playsinline muted hidden></video><canvas id="body-guide" aria-hidden="true"></canvas><span class="fieldlabel" id="fieldlabel">A body can speak before words.</span><span class="recording" id="recording" hidden></span></div><div class="movementinstructions"><p class="eyebrow">BODY MOVEMENT</p><h2>Mirror a form.<br><em>Make it move.</em></h2><p>Imitate the reference pose, then move out of it. Step back so the camera can see you from head to feet.</p><div class="body-reference" role="group" aria-label="Reference pose"><button type="button" class="quiet" data-body-reference="open" aria-pressed="true">Open arms</button><button type="button" class="quiet" data-body-reference="reach" aria-pressed="false">Reach</button><button type="button" class="quiet" data-body-reference="fold" aria-pressed="false">Fold</button></div><p id="body-coverage" class="tiny" role="status" hidden></p><div class="motionbuttons"><button id="cameraStart">Open body camera ↗</button><button id="capture" disabled>Capture movement</button><button id="cameraStop" class="quiet" hidden>Close camera</button><label class="importlabel">Import a movement<input id="motionfile" type="file" accept="video/*"></label></div><label class="check"><input id="usewords" type="checkbox"> Weave in the words from the writing panel</label><p id="motionstatus" class="status" role="status">The gesture is interpreted as an artistic association, not a reading of your inner feelings.</p><p class="tiny">Frames are analysed temporarily on this computer. No sound or capture is saved.</p></div></div><details id="movementArchive" class="movement-archive">
-<summary>Explore recorded movements</summary>
-<form id="archiveSearch"><label for="archiveQuery">Search the movement archive</label>
-<div class="queryrow"><input id="archiveQuery" placeholder="Try reach or fold" autocomplete="off"><button type="submit">Search</button></div></form>
-<p id="archiveStatus" class="status" role="status"></p>
-<div id="archiveClips"></div>
-<div id="archiveFallback" hidden>
-<button type="button" class="quiet" id="recordArchiveMovement">Go to live capture ↑</button>
-<a class="entry" href="#archive">See related museum images ↓</a>
-</div>
-</details><div id="movementreading" hidden><span class="eyebrow">THE GESTURE LEFT THIS TRACE</span><div class="reading"><strong id="mood"></strong><span id="gesture"></span><span id="energy"></span><button id="searchmovement" class="quiet">Find echoes again ↗</button></div><button type="button" id="motionPrint" class="mode-print" disabled>Generate from movement ↘</button></div></div>
+<section id="movepanel" class="input-panel" hidden tabindex="-1" aria-labelledby="movement-title">
+  <div class="movementstage free-capture">
+    <div class="bodyfield">
+      <div id="capture-idle" class="capture-idle">Camera off</div>
+      <video id="camera" autoplay playsinline muted aria-label="Camera preview" hidden></video>
+      <span class="recording" id="recording" role="timer" hidden></span>
+    </div>
+    <div class="movementinstructions capture-actions">
+      <h2 id="movement-title">Body Movement</h2>
+      <div class="motionbuttons">
+        <button id="cameraStart" type="button">Open camera ↗</button>
+        <button id="capture" type="button" hidden disabled>Capture movement</button>
+        <button id="cameraStop" type="button" class="quiet" hidden>Close camera</button>
+      </div>
+      <p id="motionstatus" class="status" role="status"></p>
+      <p class="tiny">Movement is processed on this computer. No audio is captured.</p>
+      <details id="movementArchive" class="movement-archive">
+        <summary>Use a recording</summary>
+        <label class="importlabel">Import a video<input id="motionfile" type="file" accept="video/*"></label>
+        <div id="archiveClips"></div>
+        <p id="archiveStatus" class="status" role="status"></p>
+      </details>
+    </div>
+  </div>
+</section>
 <details id="expressionFilters" class="filters" hidden><summary>Fine-tune the echoes <span>collection / affinity / closeness</span></summary><div class="filterrow"><label>Collection<select id="source"><option value="all">All collections</option></select></label><label>Visual affinity<select id="label"><option value="all">Any affinity</option></select></label><label>Minimum closeness <output id="thresholdValue">0.00</output><input id="threshold" type="range" min="0" max="0.4" value="0" step="0.01"></label></div></details><input id="kind" type="hidden" value="image"></section>
-<div class="workspace" id="expressionWorkspace" hidden><section class="archive" id="archive"><div class="sectiontop"><div><p class="eyebrow">02 / THE ARCHIVE ANSWERS</p><h2>Visual echoes</h2></div><span id="resultcount">Finding traces…</span></div><p id="querynote" class="tiny"></p><div id="results" class="grid" aria-live="polite"></div><button id="more" class="quiet" hidden>Let more echoes appear ↓</button></section>
+<div class="workspace" id="expressionWorkspace" hidden><section class="archive" id="archive"><div class="sectiontop"><div><p class="eyebrow">02 / THE ARCHIVE ANSWERS</p><h2 id="archive-title" tabindex="-1">Visual echoes</h2></div><div class="archive-actions"><span id="resultcount" role="status">Finding traces…</span><button id="motionPrint" type="button" hidden disabled>Generate print and enter ↘</button></div></div><p id="querynote" class="tiny"></p><div id="results" class="grid" aria-live="polite"></div><button id="more" class="quiet" hidden>Let more echoes appear ↓</button></section>
 <div class="workspace-right"><section id="print" class="print-workbench">
 <div><p class="eyebrow">03 / PRINT WORKBENCH</p><h2>Layer the traces.</h2>
 <p>Traces from your search are printed in overlapping layers of ink.</p>
@@ -73,26 +87,52 @@
       <canvas id="traceSpace" tabindex="0" aria-label="The current print in three dimensions. Drag to look. Use the arrow keys to move through it."></canvas>
       <button id="memory-discover" type="button" hidden>Examine fragment ↗</button>
     </div>
-    <div class="trace-controls dive-controls">
-      <button id="dive-forward" type="button" aria-pressed="false">Dive ↓</button>
-      <button id="dive-overview" type="button" class="quiet" aria-pressed="true">Whole print</button>
-      <button id="dive-next" type="button" class="quiet">Next fragment ↘</button>
-      <button id="dive-surface" type="button" class="quiet">Back ↑</button>
-      <button id="dive-gestures" type="button" class="quiet" aria-pressed="false">Body controls</button>
-      <button id="dive-centre" type="button" class="quiet" hidden>Recentre view</button>
-      <button id="dive-room" type="button" class="quiet" aria-pressed="false">Room colour</button>
-      <button id="dive-scan" type="button" class="quiet">Scan room</button>
-      <button id="dive-project" type="button" class="quiet" aria-pressed="false">Projection</button>
-      <output id="dive-depth" aria-label="Depth in scene units">000</output>
-    </div>
-    <p id="dive-status" class="tiny" role="status">Drag to turn the print, or dive into it to find artwork fragments.</p>
-    <div id="dive-projection-controls" class="trace-controls" hidden>
-      <button id="dive-left" type="button" class="quiet">Left wall ↗</button>
-      <button id="dive-right" type="button" class="quiet">Right wall ↗</button>
-      <button id="dive-exit" type="button" class="quiet">Exit projection</button>
-      <span id="dive-projection-note" class="tiny" role="status"></span>
-    </div>
+    <aside class="dive-sidebar" aria-label="Exploration controls">
+      <div class="dive-quick">
+        <button id="dive-gestures" type="button" class="quiet" aria-pressed="false">Body controls</button>
+        <button id="dive-menu-toggle" type="button" class="quiet" aria-expanded="false" aria-controls="dive-options">Options</button>
+      </div>
+      <div id="dive-options" class="dive-options" hidden>
+        <fieldset class="dive-control-group" id="dive-navigation">
+          <legend>Movement</legend>
+          <button id="dive-forward" type="button" aria-pressed="false">Dive ↓</button>
+          <button id="dive-surface" type="button" class="quiet">Back ↑</button>
+          <button id="dive-next" type="button" class="quiet">Next fragment</button>
+        </fieldset>
+        <fieldset class="dive-control-group" id="dive-view-controls">
+          <legend>View</legend>
+          <button id="dive-overview" type="button" class="quiet" aria-pressed="true">Whole print</button>
+          <button id="dive-centre" type="button" class="quiet" hidden>Recentre view</button>
+          <button id="dive-project" type="button" class="quiet" aria-pressed="false">Projection</button>
+        </fieldset>
+        <fieldset class="dive-control-group" id="dive-room-controls">
+          <legend>Room</legend>
+          <button id="dive-room" type="button" class="quiet" aria-pressed="false">Room colour</button>
+          <button id="dive-scan" type="button" class="quiet">Scan room</button>
+        </fieldset>
+        <fieldset id="dive-projection-controls" class="dive-control-group" hidden>
+          <legend>Projection</legend>
+          <button id="dive-left" type="button" class="quiet">Left wall ↗</button>
+          <button id="dive-right" type="button" class="quiet">Right wall ↗</button>
+          <button id="dive-exit" type="button" class="quiet">Exit projection</button>
+          <span id="dive-projection-note" class="tiny" role="status"></span>
+        </fieldset>
+        <details class="dive-extras">
+          <summary>Sources and recording</summary>
+  <ul id="traceSources" class="trace-sources" aria-label="Artwork sources" hidden></ul>
+  <div class="print-actions" id="dive-video-controls" hidden>
+    <button id="traceMovie" type="button" class="quiet">Record Tracing Memories</button>
+    <a id="traceMovieDownload" class="entry" download hidden>Download Tracing Memories ↓</a>
   </div>
+  <p id="traceMovieStatus" class="status" role="status"></p>
+        </details>
+      </div>
+    </aside>
+    <div class="dive-hud">
+      <output id="dive-depth" aria-label="Depth in scene units">000</output>
+      <p id="dive-status" class="tiny" role="status">Drag to turn the print, or dive into it to find artwork fragments.</p>
+    </div>
+    <div class="dive-inspector">
   <section id="memory-detail" class="memory-detail" aria-labelledby="memory-title" hidden>
     <img id="memory-image" alt="">
     <div>
@@ -111,17 +151,13 @@
       <span id="room-echo-box" aria-hidden="true"></span>
     </div>
     <div>
-      <h3 id="room-echo-title">Room echo</h3>
+      <h3 id="room-echo-title" tabindex="-1">Room echo</h3>
       <p id="room-echo-status" role="status"></p>
       <button id="room-echo-clear" type="button" class="quiet">Clear scan</button>
     </div>
   </section>
-  <ul id="traceSources" class="trace-sources" aria-label="Artwork sources" hidden></ul>
-  <div class="print-actions" id="dive-video-controls" hidden>
-    <button id="traceMovie" type="button" class="quiet">Record Tracing Memories</button>
-    <a id="traceMovieDownload" class="entry" download hidden>Download Tracing Memories ↓</a>
+    </div>
   </div>
-  <p id="traceMovieStatus" class="status" role="status"></p>
   </div>
 </div>
 </main>
