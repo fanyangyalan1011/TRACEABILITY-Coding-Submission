@@ -110,6 +110,8 @@ export class Tunnel {
     this.orbitYaw = -.48;
     this.orbitPitch = .25;
     this.inside = false;
+    this.freeLook = false;
+    this.echo = null;
     this.transition = 0;
     this.room = defaultRoom.slice();
     this.volume = [];
@@ -141,8 +143,9 @@ export class Tunnel {
       this.orbitPitch = clamp(this.orbitPitch + dy, -.75, .75);
       return;
     }
-    this.yaw = clamp(this.yaw + dx, -1.15, 1.15);
-    this.pitch = clamp(this.pitch + dy, -.68, .68);
+    this.yaw = this.freeLook ? mod(this.yaw + dx + Math.PI, tau) - Math.PI : clamp(this.yaw + dx, -1.15, 1.15);
+    const vertical = this.freeLook ? 1.12 : .68;
+    this.pitch = clamp(this.pitch + dy, -vertical, vertical);
   }
 
   nextMemory() {
@@ -318,6 +321,13 @@ export class Tunnel {
         for (const [dx, dy] of path.slice(1)) ctx.lineTo(x + dx * size, y + dy * size);
       }
       ctx.stroke();
+      if (this.echo?.index === memory.index) {
+        ctx.globalAlpha = shade * .84;
+        ctx.strokeStyle = this.echo.direct ? '#d8ead0' : '#e9cfa7';
+        ctx.lineWidth = 1.35;
+        const radius = Math.max(5, size * .57);
+        ctx.strokeRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
       ctx.fillStyle = '#f0dbb6';
       ctx.globalAlpha = shade * .9;
       ctx.fillRect(x - 1.6, y - 1.6, 3.2, 3.2);

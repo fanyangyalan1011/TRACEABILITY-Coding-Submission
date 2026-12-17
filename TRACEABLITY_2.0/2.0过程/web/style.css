@@ -131,3 +131,24 @@ body:has(.memory-screen:not([hidden])) { background: #0b1015; }
   }
   .memory-screen .dive-stage:not(.dive-projecting) #memory-discover { bottom: 5.1rem; }
 }
+
+#body-guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.body-reference { display: flex; flex-wrap: wrap; gap: .45rem; }
+.body-reference [aria-pressed="true"] { outline: 1px solid #d7b091; outline-offset: -3px; }
+.room-echo:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  max-width: 46rem;
+  gap: .9rem;
+  padding: .8rem;
+  margin-top: .8rem;
+  align-items: start;
+  border: 1px solid var(--line);
+}
+.room-echo h3 { margin: 0 0 .45rem; }
+.room-echo-view { position: relative; }
+.room-echo-view img, .room-echo-view video { width: 100%; display: block; }
+#room-echo-box { border: 2px solid #ead4a6; position: absolute; pointer-events: none; }
+@media (min-width: 960px) {
+  .memory-screen .dive-stage:not(.dive-projecting) #dive-status { inset-block-end: 4rem; }
+}

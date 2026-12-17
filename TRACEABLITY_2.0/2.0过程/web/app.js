@@ -1,5 +1,6 @@
 import {artworkFragment, compose, extract, printCandidates, raster, structureGuide} from './contours.js';
 import {mountDive} from './dive.js';
+import {drawBodyGuide, fullBodyInFrame, makePoseLandmarker} from './camera.js';
 
 const $=id=>document.getElementById(id);let csrf='',selected=null,analysis=null,results=[],limit=24,sent=false,styleTimer,bridgeBusy=false,study,searchSeq=0,inputMode=null,movementToken=null,lastReading=null,stream=null,capturing=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,6 +16,7 @@ async function select(item,focus=false){if(focus) printLeadId=item.id;selected=i
 function renderAnalysis(a){analysis=a;status('analysisstatus',`${a.mask_count} regions · ${a.width} × ${a.height}px. The full frame is preserved.`);$('analysisviews').innerHTML=`<div class="twoviews"><figure style="margin:0"><img src="${file(a.edges)}" alt="Full-frame edges"><figcaption class="tiny">Contour</figcaption></figure><figure style="margin:0"><img src="${file(a.overlay)}" alt="SAM regions"><figcaption class="tiny">Regions</figcaption></figure></div>`;$('fragments').innerHTML=a.fragments.map(f=>`<label class="frag"><input type="checkbox" value="${f.id}" ${f.default_selected?'checked':''} aria-label="Include fragment ${f.id}"><img src="${file(f.path)}" alt="Fragment ${f.id}"><small>TRACE ${String(f.id+1).padStart(2,'0')}</small></label>`).join('');$('send').disabled=false}
 function mode(m, revealPanel = true) {
   const words = m === 'words';
+  if (words) stopCamera();
   const panel = $(words ? 'wordpanel' : 'movepanel');
   if (inputMode !== m) {
     ++searchSeq;
@@ -56,9 +58,73 @@ async function syncStyle(){if(bridgeBusy){styleTimer=setTimeout(syncStyle,500);r
 $('save').onclick=async()=>{$('save').disabled=true;try{await api('/api/blender/save',{});status('bridgestatus','Kept: TRACEABILITY_Memory.blend, with its textures inside.')}catch(e){status('bridgestatus',e.message,true)}finally{$('save').disabled=false}};
 // Movement captures are transient. Only derived affinities and skeleton traces remain in memory.
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let captureCanvas=document.createElement('canvas');
-function stopCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('camera').srcObject=null;$('camera').hidden=true;$('cameraStop').hidden=true;$('capture').disabled=true;$('cameraStart').disabled=false;}
+let bodyCameraRequest = 0;
+let bodyModel = null;
+let bodyModelLoading = null;
+let bodyPoints = null;
+let bodyPreviewFrame = -1;
+let bodyPreviewTime = 0;
+let bodyReference = 'open';
+const bodyCanvas = $('body-guide');
+const bodyContext = bodyCanvas.getContext('2d');
+
+for (const button of document.querySelectorAll('[data-body-reference]')) {
+  button.onclick = () => {
+    bodyReference = button.dataset.bodyReference;
+    for (const choice of document.querySelectorAll('[data-body-reference]')) {
+      choice.setAttribute('aria-pressed', String(choice === button));
+    }
+  };
+}
+
+async function startBodyPreview() {
+  if (bodyModel || bodyModelLoading) return;
+  bodyModelLoading = makePoseLandmarker();
+  try { bodyModel = await bodyModelLoading; }
+  catch {
+    if (stream) {
+      $('body-coverage').hidden = false;
+      $('body-coverage').textContent = 'Live guide unavailable. Keep your whole body in view before capturing.';
+    }
+  } finally { bodyModelLoading = null; }
+}
+
+function drawBodyPreview(now) {
+  requestAnimationFrame(drawBodyPreview);
+  if ($('movepanel').hidden || document.hidden || now - bodyPreviewTime < 100) return;
+  bodyPreviewTime = now;
+  const video = $('camera');
+  const coverage = $('body-coverage');
+  if (stream && bodyModel && video.readyState >= 2 && bodyPreviewFrame !== video.currentTime) {
+    bodyPreviewFrame = video.currentTime;
+    try { bodyPoints = bodyModel.detectForVideo(video, now).landmarks[0] || null; }
+    catch { bodyPoints = null; }
+    const hint = fullBodyInFrame(bodyPoints) ? 'Full body in view. Follow the reference, then move.'
+      : bodyPoints ? 'Step back until your head, hands and feet are visible.'
+      : 'Stand in view so the guide can follow your body.';
+    coverage.hidden = false;
+    if (coverage.textContent !== hint) coverage.textContent = hint;
+  }
+  const {clientWidth:width, clientHeight:height} = bodyCanvas;
+  if (!width || !height) return;
+  const ratio = Math.min(devicePixelRatio, 2);
+  const w = Math.round(width * ratio), h = Math.round(height * ratio);
+  if (bodyCanvas.width !== w || bodyCanvas.height !== h) {
+    bodyCanvas.width = w;
+    bodyCanvas.height = h;
+  }
+  bodyContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+  bodyContext.clearRect(0, 0, width, height);
+  const aspect = stream && video.videoWidth ? video.videoWidth / video.videoHeight : width / height;
+  const viewWidth = Math.min(width, height * aspect), viewHeight = Math.min(height, width / aspect);
+  drawBodyGuide(bodyContext, width, height, stream ? bodyPoints : null, {
+    x:(width - viewWidth) / 2, y:(height - viewHeight) / 2, width:viewWidth, height:viewHeight,
+  }, bodyReference);
+}
+
+function stopCamera(){++bodyCameraRequest;if(stream)stream.getTracks().forEach(t=>t.stop());bodyPreviewFrame=-1;bodyPoints=null;$('body-coverage').hidden=true;stream=null;$('camera').srcObject=null;$('camera').hidden=true;$('cameraStop').hidden=true;$('capture').disabled=true;$('cameraStart').disabled=false;}
 $('cameraStop').onclick=stopCamera;
-$('cameraStart').onclick=async()=>{try{stopCamera();$('cameraStart').disabled=true;status('motionstatus','Waiting for camera permission. Allow the browser prompt; Chrome is recommended.');stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480}},audio:false});$('camera').srcObject=stream;$('camera').hidden=false;await $('camera').play();$('capture').disabled=false;$('cameraStop').hidden=false;$('cameraStart').disabled=true;status('motionstatus','Take a little space. When ready, capture one six-second gesture.')}catch(e){stopCamera();status('motionstatus','Camera access was not available. You can import a movement instead. '+e.message,true)}};
+$('cameraStart').onclick=async()=>{try{stopCamera();const request=bodyCameraRequest;$('cameraStart').disabled=true;status('motionstatus','Waiting for camera permission. Allow the browser prompt; Chrome is recommended.');const capture=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'},audio:false});if(request!==bodyCameraRequest||inputMode!=='movement'){capture.getTracks().forEach(t=>t.stop());return}stream=capture;$('camera').srcObject=stream;$('camera').hidden=false;await $('camera').play();$('capture').disabled=false;$('cameraStop').hidden=false;$('cameraStart').disabled=true;status('motionstatus','Imitate the reference pose, then move for six seconds.');startBodyPreview()}catch(e){stopCamera();status('motionstatus','Camera access was not available. You can import a movement instead. '+e.message,true)}};
 function frameFrom(element){const w=element.videoWidth,h=element.videoHeight;if(!w||!h)throw Error('The camera or movement is not ready.');const ratio=Math.min(640/w,480/h,1);captureCanvas.width=Math.round(w*ratio);captureCanvas.height=Math.round(h*ratio);captureCanvas.getContext('2d').drawImage(element,0,0,captureCanvas.width,captureCanvas.height);return captureCanvas.toDataURL('image/jpeg',.7)}
 async function processMovement(frames,times){clearPrintInput();const ticket=++searchSeq;$('resultcount').textContent='Reading the gesture…';status('motionstatus','Reading posture, rhythm and visual affinities…');try{const d=await api('/api/movement',{frames,times,...motionSettings()});frames.length=0;captureCanvas.width=1;captureCanvas.height=1;if(ticket!==searchSeq)return;movementToken=d.movement_token;lastReading=d.movement;showReading(d.movement);showResults(d);status('motionstatus',`${d.movement.observations} clear poses. “${d.movement.mood}” is an artistic association with the gesture.`)}catch(e){frames.length=0;captureCanvas.width=1;captureCanvas.height=1;status('motionstatus',e.message,true);$('resultcount').textContent='Try another gesture.'}finally{capturing=false;$('capture').disabled=!stream;$('motionfile').disabled=false;$('recording').hidden=true}}
 $('capture').onclick=async()=>{if(!stream||capturing)return;capturing=true;$('capture').disabled=true;$('motionfile').disabled=true;$('recording').hidden=false;let frames=[],times=[],start=performance.now();try{while(stream&&performance.now()-start<6000&&frames.length<24){frames.push(frameFrom($('camera')));times.push((performance.now()-start)/1000);$('recording').textContent=`${Math.max(0,6-(performance.now()-start)/1000).toFixed(1)}s`;$('recording').classList.add('recordpulse');await sleep(300)}stopCamera();if(frames.length<3)throw Error('The capture ended too soon. Try a full six-second gesture.');await processMovement(frames,times)}catch(e){stopCamera();frames.length=0;capturing=false;status('motionstatus',e.message,true)}finally{$('recording').hidden=true;$('motionfile').disabled=false}};
@@ -71,6 +137,7 @@ const field=$('field'),ctx=field.getContext('2d');let pointer={x:.5,y:.5},lastDr
 const bones=[[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]];
 function draw(t){requestAnimationFrame(draw);if(t-lastDraw<40||document.hidden||$('movepanel').hidden)return;lastDraw=t;let r=field.getBoundingClientRect();if(!r.width)return;let d=Math.min(devicePixelRatio,2);if(field.width!==Math.round(r.width*d)||field.height!==Math.round(r.height*d)){field.width=r.width*d;field.height=r.height*d}ctx.setTransform(d,0,0,d,0,0);const w=r.width,h=r.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle='rgba(170,195,186,.10)';ctx.lineWidth=.5;for(let i=0;i<55;i++){let x=(Math.sin(i*18.2)*.5+.5)*w,y=(Math.cos(i*8.7)*.5+.5)*h;ctx.fillStyle='rgba(190,208,196,.35)';ctx.fillRect(x,y,1,1);if(Math.hypot(x-pointer.x*w,y-pointer.y*h)<100){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(pointer.x*w,pointer.y*h);ctx.stroke()}}let poses=lastReading?.poses;if(poses?.length){let current=poses[Math.floor(t/160)%poses.length].points;for(let trail=0;trail<6;trail++){let p=poses[(Math.floor(t/160)-trail+poses.length*10)%poses.length].points;ctx.strokeStyle=`rgba(215,160,125,${.65-trail*.09})`;ctx.lineWidth=trail?1:2;for(let [a,b] of bones){if(p[a][2]<.35||p[b][2]<.35)continue;ctx.beginPath();ctx.moveTo((1-p[a][0])*w,p[a][1]*h);ctx.lineTo((1-p[b][0])*w,p[b][1]*h);ctx.stroke()}}}else{ctx.strokeStyle='rgba(215,160,125,.45)';ctx.lineWidth=1;for(let n=0;n<3;n++){ctx.beginPath();for(let i=0;i<120;i++){let a=i/119*Math.PI*2,x=w*.5+Math.cos(a)*(70+n*20)+Math.sin(a*3+t/2000)*12,y=h*.46+Math.sin(a)*(105-n*15);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath();ctx.stroke()}}}
 requestAnimationFrame(draw);
+requestAnimationFrame(drawBodyPreview);
 (async()=>{try{const d=await api('/api/inventory');csrf=d.csrf;study={...d.study,thumbnail:d.study.path};$('counts').textContent=`${d.inventory.counts.image} museum images`;$('source').innerHTML='<option value="all">All collections</option>'+d.sources.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');$('label').innerHTML='<option value="all">Any affinity</option>'+d.labels.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');await select(study);if(inputMode==='words')await search()}catch(e){toast(e.message)}})();
 
 let printReading = null;
@@ -233,7 +300,7 @@ async function traceArtwork(item) {
   if (strokes.length < 4) throw Error('Too few visible contours.');
   return {
     art:{title:item.title, museum:item.source, url:item.source_url,
-      creator:item.creator, date:item.date, image, fragment:artworkFragment(source, strokes)},
+      creator:item.creator, date:item.date, objectType:item.object_type, label:item.ml_label, image, fragment:artworkFragment(source, strokes)},
     strokes,
     guide:structureGuide(source, strokes, item),
   };

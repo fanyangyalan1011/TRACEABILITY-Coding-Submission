@@ -1,4 +1,4 @@
-import {RoomCamera} from './camera.js';
+import {RoomCamera, roomEntity, roomShape} from './camera.js';
 import {Tunnel} from './tunnel.js';
 
 const find = id => document.getElementById(id);
@@ -41,6 +41,11 @@ export function mountDive({releaseExpressionCamera}) {
   let lastSync = 0;
   let recording = null;
   let clipUrl = null;
+  let headLook = null;
+  let lastLook = 0;
+  let scanFrame = null;
+  let scanVersion = 0;
+  let scanning = false;
 
   function setStatus(value) {
     const element = find('dive-status');
@@ -59,6 +64,9 @@ export function mountDive({releaseExpressionCamera}) {
     find('dive-room').setAttribute('aria-pressed', String(room));
     find('dive-gestures').disabled = busy;
     find('dive-room').disabled = busy;
+    find('dive-scan').disabled = busy;
+    find('dive-centre').hidden = !gestures;
+    tunnel.freeLook = gestures;
   }
 
   function broadcast() {
@@ -122,6 +130,7 @@ export function mountDive({releaseExpressionCamera}) {
     detail.hidden = false;
     detail.scrollIntoView({block:'nearest', behavior:'instant'});
     title.focus({preventScroll:true});
+    updateRoomEcho();
   }
 
   function refreshDiscovery() {
@@ -132,6 +141,7 @@ export function mountDive({releaseExpressionCamera}) {
     button.hidden = candidate === null;
     if (candidate !== null) button.setAttribute('aria-label', `Examine fragment from ${sources[candidate].title}`);
     if (inspected !== null && inspected !== candidate) closeMemory();
+    updateRoomEcho();
   }
 
   function setProjection(value) {
@@ -170,9 +180,92 @@ export function mountDive({releaseExpressionCamera}) {
     find('dive-projection-note').textContent = view ? '' : 'Allow pop-ups to open a wall view.';
   }
 
+  function clearRoomScan() {
+    ++scanVersion;
+    scanFrame = null;
+    tunnel.echo = null;
+    find('room-echo').hidden = true;
+    camera.video.hidden = true;
+    find('room-echo-image').removeAttribute('src');
+    if (scanning && !gestures && !room) camera.stop();
+  }
+
+  function updateRoomEcho() {
+    if (!scanFrame) return;
+    const index = inspected ?? nearby ?? 0;
+    const source = sources[index];
+    if (!source) return;
+    const entity = roomEntity(source, scanFrame.detected);
+    const shape = entity ? null : roomShape(source.fragment.lines, scanFrame.windows);
+    const result = entity || shape;
+    const note = entity ? `Possible object match: ${entity.name} ↔ ${source.title}.`
+      : shape ? `Similar outline ↔ ${source.title}. The image region is marked below.`
+      : `No clear object or outline echo for ${source.title}. Try scanning another part of the room.`;
+    find('room-echo-status').textContent = scanFrame.modelAvailable ? note : 'Object detection unavailable. ' + note;
+    find('room-echo').hidden = false;
+    find('room-echo-view').hidden = !result;
+    find('room-echo-image').hidden = !result;
+    find('room-echo-box').hidden = !result;
+    tunnel.echo = result ? {index, direct:Boolean(entity)} : null;
+    if (!result) return;
+    const box = find('room-echo-box');
+    const {x,y,w,h} = result.box;
+    const left = clamp(x / scanFrame.width, 0, 1), top = clamp(y / scanFrame.height, 0, 1);
+    const right = clamp((x + w) / scanFrame.width, left, 1);
+    const bottom = clamp((y + h) / scanFrame.height, top, 1);
+    Object.assign(box.style, {
+      left:`${left * 100}%`, top:`${top * 100}%`,
+      width:`${(right - left) * 100}%`, height:`${(bottom - top) * 100}%`,
+    });
+    find('room-echo-image').src = scanFrame.image;
+  }
+
+  async function scanRoom() {
+    if (busy || !current.length) return;
+    busy = scanning = true;
+    const version = ++scanVersion;
+    setCameraButtons();
+    find('room-echo').hidden = false;
+    find('room-echo-view').hidden = true;
+    find('room-echo-status').textContent = 'Checking the camera view for objects and related contours…';
+    try {
+      releaseExpressionCamera();
+      await camera.start();
+      if (version !== scanVersion || !visible) return;
+      camera.video.hidden = false;
+      find('room-echo-image').hidden = true;
+      find('room-echo-box').hidden = true;
+      find('room-echo-view').hidden = false;
+      find('room-echo-status').textContent = 'Point the camera at the room. The scan starts in two seconds.';
+      find('room-echo').scrollIntoView({block:'nearest', behavior:'instant'});
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      if (version !== scanVersion || !visible) return;
+      const frame = await camera.scanner.capture(camera.video);
+      camera.video.hidden = true;
+      find('room-echo-view').hidden = true;
+      if (!gestures && !room) camera.stop();
+      find('room-echo-status').textContent = 'Looking for objects and related contours…';
+      const result = await camera.scanner.analyse(frame);
+      if (version !== scanVersion || !visible) return;
+      scanFrame = result;
+      updateRoomEcho();
+      find('room-echo').scrollIntoView({block:'nearest', behavior:'instant'});
+    } catch (error) {
+      if (version === scanVersion) find('room-echo-status').textContent = `Room scan unavailable. ${error.message}`;
+    } finally {
+      busy = scanning = false;
+      camera.video.hidden = true;
+      if (!gestures && !room) camera.stop();
+      setCameraButtons();
+    }
+  }
+
   async function toggleCamera(mode) {
     if (busy) return;
-    if (mode === 'pose' && gestures) gestures = false;
+    if (mode === 'pose' && gestures) {
+      gestures = false;
+      headLook = null;
+    }
     else if (mode === 'room' && room) {
       room = false;
       roomTarget = initialRoom;
@@ -185,7 +278,10 @@ export function mountDive({releaseExpressionCamera}) {
         if (mode === 'pose') {
           await camera.enableGestures();
           if (!current.length || !visible) return;
+          showApproach();
           gestures = true;
+          headLook = null;
+          setStatus('Face the camera briefly to centre your view.');
         } else {
           await camera.start();
           if (!current.length || !visible) return;
@@ -202,7 +298,7 @@ export function mountDive({releaseExpressionCamera}) {
     }
     if (!gestures && !room) camera.stop();
     setCameraButtons();
-    setStatus(gestures ? 'Reach forward or sweep both arms outward. Relax your arms between strokes.'
+    setStatus(gestures ? 'Face the camera briefly. Turn your head to look and sweep or reach to swim.'
       : room ? 'Sampling colour near the edges of the camera frame. ' + manualHelp : manualHelp);
   }
 
@@ -311,6 +407,14 @@ export function mountDive({releaseExpressionCamera}) {
   find('memory-close').onclick = () => closeMemory(true);
   find('dive-gestures').onclick = () => toggleCamera('pose');
   find('dive-room').onclick = () => toggleCamera('room');
+  find('dive-scan').onclick = scanRoom;
+  find('room-echo-clear').onclick = clearRoomScan;
+  find('dive-centre').onclick = () => {
+    camera.head.reset();
+    headLook = null;
+    tunnel.yaw = tunnel.pitch = 0;
+    setStatus('Face the camera briefly to centre the view.');
+  };
   find('dive-project').onclick = openProjection;
   find('dive-exit').onclick = exitProjection;
   find('dive-left').onclick = () => openWall('left');
@@ -367,17 +471,22 @@ export function mountDive({releaseExpressionCamera}) {
     if (gestures && now - lastPose > 85) {
       lastPose = now;
       try {
-        const stroke = camera.track(now);
-        if (stroke) {
-          closeMemory();
-          showApproach();
-          target = null;
-          impulse = stroke === 'Sweep' ? 28 : 21;
-          setStatus(`${stroke} detected · moving deeper. Relax your arms to reset.`);
+        const sample = camera.track(now);
+        if (sample) {
+          headLook = sample.look;
+          lastLook = now;
+          if (sample.stroke) {
+            closeMemory();
+            showApproach();
+            target = null;
+            impulse = clamp(impulse + (sample.stroke === 'Sweep' ? 27 : 20), 0, 37);
+            setStatus(`${sample.stroke} · swimming forward. Turn your head to look around.`);
+          }
         }
       } catch {
         gestures = false;
-        if (!room) camera.stop();
+        headLook = null;
+        if (!room && !scanning) camera.stop();
         setCameraButtons();
         setStatus('Gesture tracking paused. ' + manualHelp);
       }
@@ -387,6 +496,11 @@ export function mountDive({releaseExpressionCamera}) {
       roomTarget = camera.sample() || roomTarget;
     }
     tunnel.room = tunnel.room.map((value, i) => value + (roomTarget[i] - value) * Math.min(dt * 2, 1));
+    if (gestures && headLook && now - lastLook < 410 && !target) {
+      tunnel.steer(headLook.yaw * dt * 1.8, 0);
+      const pitch = headLook.pitch * .92;
+      tunnel.pitch += (pitch - tunnel.pitch) * clamp(dt * 4.6, 0, 1);
+    }
     const desired = tunnel.inside ? 1 : 0;
     const change = dt * .82;
     tunnel.transition += clamp(desired - tunnel.transition, -change, change);
@@ -427,6 +541,8 @@ export function mountDive({releaseExpressionCamera}) {
         keys.clear();
         setMoving(false);
         gestures = room = false;
+        headLook = null;
+        clearRoomScan();
         camera.stop();
         setCameraButtons();
         roomTarget = initialRoom;
@@ -445,6 +561,8 @@ export function mountDive({releaseExpressionCamera}) {
       if (projection) exitProjection();
       gestures = false;
       room = false;
+      headLook = null;
+      clearRoomScan();
       roomTarget = initialRoom;
       camera.stop();
       setCameraButtons();
@@ -457,6 +575,7 @@ export function mountDive({releaseExpressionCamera}) {
       clearClip();
       setMoving(false);
       keys.clear();
+      clearRoomScan();
       current = strokes;
       sources = artworks;
       anchors = sources.map(({color, fragment}) => ({color, lines:fragment.lines}));

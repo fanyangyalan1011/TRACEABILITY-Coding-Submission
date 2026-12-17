@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {extract, paper, printCandidates, structureGuide} from '../web/contours.js';
-import {StrokeReader} from '../web/camera.js';
+import {fullBodyInFrame, HeadLook, roomCategory, roomEntity, roomShape, StrokeReader} from '../web/camera.js';
 import {depthInk, Tunnel} from '../web/tunnel.js';
 
 function linePrint() {
@@ -163,4 +163,53 @@ test('the lead artwork can guide an ascent along a table leg and across its surf
   tunnel.depth = 98;
   const end = tunnel.pose(0).position;
   assert.ok(end[1] < start[1]);
+});
+
+test('full-body framing verifies ankles alongside the face, hips, and arms', () => {
+  const point = {x:.5,y:.5,visibility:1};
+  const points = Array.from({length:33}, () => ({...point}));
+  assert.equal(fullBodyInFrame(points), true);
+  points[28].y = 1.03;
+  assert.equal(fullBodyInFrame(points), false);
+});
+
+test('calibrated head look steers while a neutral pose remains still', () => {
+  const head = new HeadLook();
+  const p = (x, y) => ({x,y,visibility:.95});
+  const points = Array(33);
+  points[0] = p(.5,.41);
+  points[7] = p(.43,.40);
+  points[8] = p(.57,.40);
+  for (let i = 0; i < 8; i++) assert.equal(head.read(points), null);
+  const still = head.read(points);
+  assert.equal(Math.abs(still.yaw) + Math.abs(still.pitch), 0);
+  points[0] = p(.46,.46);
+  const turned = head.read(points);
+  assert.ok(turned.yaw > .4 && turned.pitch > .4);
+  assert.equal(head.read([]), null);
+});
+
+test('two alternating forward reaches form a swim stroke', () => {
+  const reader = new StrokeReader();
+  reader.read(pose('rest'), 0);
+  const left = pose('rest');
+  [left[13], left[15]] = [pose('reach')[13], pose('reach')[15]];
+  const right = pose('rest');
+  [right[14], right[16]] = [pose('reach')[14], pose('reach')[16]];
+  assert.equal(reader.read(left, 230), null);
+  assert.equal(reader.read(right, 620), 'Swim');
+  assert.equal(reader.read(right, 850), null);
+});
+
+test('room mapping prefers a matching class and compares structure when the class is absent', () => {
+  const chair = {title:'Chair'};
+  const likeness = {name:'person',score:.92};
+  const furniture = {name:'chair',score:.54};
+  assert.equal(roomCategory({objectType:'Portrait bust'}), 'person');
+  assert.equal(roomEntity(chair,[likeness,furniture]), furniture);
+  assert.equal(roomEntity(chair,[likeness]), null);
+  const corner = [[-.32,-.29],[-.32,.20],[.27,.20]];
+  const region = {x:12,y:10,w:20,h:20};
+  assert.deepEqual(roomShape([corner],[{box:region,paths:[corner]}]).box, region);
+  assert.equal(roomShape([corner],[{box:region,paths:[[[0,0],[.31,-.31]]]}]), null);
 });

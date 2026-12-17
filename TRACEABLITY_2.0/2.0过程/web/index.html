@@ -14,7 +14,7 @@
   </button>
   <button type="button" class="nebula-choice" id="movemode" aria-expanded="false" aria-controls="movepanel">
     <canvas id="moveNebula" aria-hidden="true"></canvas>
-    <span>02 / Move something</span>
+    <span>02 / Body Movement</span>
   </button>
 </div>
 </section>
@@ -24,7 +24,7 @@
 <p class="expression-intro">Turn a thought or gesture into a print using works from the V&amp;A, Tate and Met.</p>
 <span id="counts" class="tiny" hidden></span>
 <div id="wordpanel" class="input-panel" hidden tabindex="-1"><form id="searchform"><label for="query">Leave a thought here.</label><div class="queryrow"><input id="query" value="I miss you" placeholder="A word, a sentence, a feeling…" autocomplete="off"><button id="search" type="submit">Find its echoes ↗</button></div></form><label class="check"><input id="localInterpretation" type="checkbox" checked> Interpret words with Ollama</label><div class="presets"><button data-query="I miss you">I miss you</button><button data-query="Hug you">Hug you</button><button data-query="a person reaching out">Reach for someone</button><button data-query="two people holding hands">Hold my hand</button><button data-query="a lonely person">A quiet absence</button></div><button type="button" id="wordPrint" class="mode-print" disabled>Generate from words ↘</button></div>
-<div id="movepanel" class="input-panel" hidden tabindex="-1"><div class="movementstage"><div class="bodyfield"><canvas id="field" aria-label="Movement constellation"></canvas><video id="camera" autoplay playsinline muted hidden></video><span class="fieldlabel" id="fieldlabel">A body can speak before words.</span><span class="recording" id="recording" hidden></span></div><div class="movementinstructions"><p class="eyebrow">MAKE A GESTURE, FIND AN AFFINITY</p><h2>Let the body<br><em>leave a sentence.</em></h2><p>Reach, fold inward, open your arms, or hold still. One person, shoulders and hands in view.</p><div class="motionbuttons"><button id="cameraStart">Use camera ↗</button><button id="capture" disabled>Capture six seconds</button><button id="cameraStop" class="quiet" hidden>Close camera</button><label class="importlabel">Import a movement<input id="motionfile" type="file" accept="video/*"></label></div><label class="check"><input id="usewords" type="checkbox"> Weave in the words from the writing panel</label><p id="motionstatus" class="status" role="status">The gesture is interpreted as an artistic association, not a reading of your inner feelings.</p><p class="tiny">Frames are analysed temporarily on this computer. No sound or capture is saved.</p></div></div><details id="movementArchive" class="movement-archive">
+<div id="movepanel" class="input-panel" hidden tabindex="-1"><div class="movementstage"><div class="bodyfield"><canvas id="field" aria-label="Movement constellation"></canvas><video id="camera" autoplay playsinline muted hidden></video><canvas id="body-guide" aria-hidden="true"></canvas><span class="fieldlabel" id="fieldlabel">A body can speak before words.</span><span class="recording" id="recording" hidden></span></div><div class="movementinstructions"><p class="eyebrow">BODY MOVEMENT</p><h2>Mirror a form.<br><em>Make it move.</em></h2><p>Imitate the reference pose, then move out of it. Step back so the camera can see you from head to feet.</p><div class="body-reference" role="group" aria-label="Reference pose"><button type="button" class="quiet" data-body-reference="open" aria-pressed="true">Open arms</button><button type="button" class="quiet" data-body-reference="reach" aria-pressed="false">Reach</button><button type="button" class="quiet" data-body-reference="fold" aria-pressed="false">Fold</button></div><p id="body-coverage" class="tiny" role="status" hidden></p><div class="motionbuttons"><button id="cameraStart">Open body camera ↗</button><button id="capture" disabled>Capture movement</button><button id="cameraStop" class="quiet" hidden>Close camera</button><label class="importlabel">Import a movement<input id="motionfile" type="file" accept="video/*"></label></div><label class="check"><input id="usewords" type="checkbox"> Weave in the words from the writing panel</label><p id="motionstatus" class="status" role="status">The gesture is interpreted as an artistic association, not a reading of your inner feelings.</p><p class="tiny">Frames are analysed temporarily on this computer. No sound or capture is saved.</p></div></div><details id="movementArchive" class="movement-archive">
 <summary>Explore recorded movements</summary>
 <form id="archiveSearch"><label for="archiveQuery">Search the movement archive</label>
 <div class="queryrow"><input id="archiveQuery" placeholder="Try reach or fold" autocomplete="off"><button type="submit">Search</button></div></form>
@@ -72,15 +72,16 @@
     <div class="dive-viewport">
       <canvas id="traceSpace" tabindex="0" aria-label="The current print in three dimensions. Drag to look. Use the arrow keys to move through it."></canvas>
       <button id="memory-discover" type="button" hidden>Examine fragment ↗</button>
-      <video id="dive-camera" autoplay playsinline muted aria-hidden="true" hidden></video>
     </div>
     <div class="trace-controls dive-controls">
       <button id="dive-forward" type="button" aria-pressed="false">Dive ↓</button>
       <button id="dive-overview" type="button" class="quiet" aria-pressed="true">Whole print</button>
       <button id="dive-next" type="button" class="quiet">Next fragment ↘</button>
       <button id="dive-surface" type="button" class="quiet">Back ↑</button>
-      <button id="dive-gestures" type="button" class="quiet" aria-pressed="false">Gesture control</button>
+      <button id="dive-gestures" type="button" class="quiet" aria-pressed="false">Body controls</button>
+      <button id="dive-centre" type="button" class="quiet" hidden>Recentre view</button>
       <button id="dive-room" type="button" class="quiet" aria-pressed="false">Room colour</button>
+      <button id="dive-scan" type="button" class="quiet">Scan room</button>
       <button id="dive-project" type="button" class="quiet" aria-pressed="false">Projection</button>
       <output id="dive-depth" aria-label="Depth in scene units">000</output>
     </div>
@@ -101,6 +102,18 @@
       <button id="memory-context" class="quiet" type="button" aria-pressed="false">See full image</button>
       <a id="memory-source" class="entry" target="_blank" rel="noopener noreferrer" hidden>View original artwork ↗</a>
       <button id="memory-close" class="quiet" type="button">Return to the print</button>
+    </div>
+  </section>
+  <section id="room-echo" class="room-echo" aria-labelledby="room-echo-title" hidden>
+    <div class="room-echo-view" id="room-echo-view" hidden>
+      <video id="dive-camera" autoplay playsinline muted aria-label="Local room preview" hidden></video>
+      <img id="room-echo-image" alt="Local camera frame with the matching area outlined">
+      <span id="room-echo-box" aria-hidden="true"></span>
+    </div>
+    <div>
+      <h3 id="room-echo-title">Room echo</h3>
+      <p id="room-echo-status" role="status"></p>
+      <button id="room-echo-clear" type="button" class="quiet">Clear scan</button>
     </div>
   </section>
   <ul id="traceSources" class="trace-sources" aria-label="Artwork sources" hidden></ul>
