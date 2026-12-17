@@ -1,4 +1,5 @@
 <!doctype html><html lang="en" translate="no"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TRACEABILITY</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/revision/style.css"></head><body>
+<div id="traceability-home">
 <canvas id="thoughtCanvas" aria-hidden="true"></canvas>
 <section class="landing" aria-labelledby="landing-title">
 <h1 id="landing-title">TRACEABILITY</h1>
@@ -17,7 +18,7 @@
   </button>
 </div>
 </section>
-<header id="workflowHeader" hidden><a class="brand" href="/">TRACEABILITY</a><nav><a href="#expression">01 Expression</a><a href="#archive">02 Echoes</a><a href="#print">03 Print</a><a href="#studio">04 Spatial memory</a></nav></header>
+<header id="workflowHeader" hidden><a class="brand" href="/">TRACEABILITY</a><nav><a href="#expression">01 Expression</a><a href="#archive">02 Echoes</a><a href="#print">03 Print</a><a id="open-memory" href="/?view=memory">04 Spatial memory</a></nav></header>
 <main id="workflow" hidden>
 <section class="expression">
 <p class="expression-intro">Turn a thought or gesture into a print using works from the V&amp;A, Tate and Met.</p>
@@ -40,16 +41,33 @@
 <div><p class="eyebrow">03 / PRINT WORKBENCH</p><h2>Layer the traces.</h2>
 <p>Traces from your search are printed in overlapping layers of ink.</p>
 <p id="printInput" class="tiny"></p>
-<div class="print-actions"><button id="generatePrint" disabled>Generate print</button><a id="downloadPrint" class="entry" download="line-impression.png" hidden>Download PNG ↓</a><a id="continueSpatial" class="entry" href="#studio" hidden>Continue to Spatial Memory ↓</a></div>
+<div class="print-actions"><button id="generatePrint" disabled>Generate print</button><a id="continueSpatial" class="entry" href="/?view=memory" hidden>Open generated print ↗</a></div>
 <p id="printStatus" class="status" role="status"></p></div>
-<div class="print-preview"><p id="printPlaceholder">Your print will appear here.</p><img id="generatedPrint" alt="Generated line impression" hidden></div>
-</section><aside id="studio" class="studio"><div class="sectiontop"><div><p class="eyebrow">04 / SPATIAL MEMORY</p><h2>Follow a line.</h2></div></div>
-<div id="spatialEmpty"><p>Generate a print in Step 03 to begin.</p><a class="entry" href="#print">Go to Print Workbench ↑</a></div>
+</section>
+<details id="fragmentTools" class="fragment-tools"><summary>Catalogue fragment tools · SAM / MCP</summary><button id="connect" class="quiet wide" type="button">Connect Blender ↗</button><button id="study" class="quiet wide">Return to the original study</button><div id="selection"></div><div id="analysis" hidden><h3>Keep only a trace.</h3><p class="tiny">Separate the image into regions. Choose what stays and what disappears.</p><button id="analyze" class="quiet wide">Find fragments · SAM</button><p id="analysisstatus" class="status" role="status"></p><div id="analysisviews"></div><div id="fragments" class="fragments"></div></div><div class="translation"><h3>Between here and there.</h3><label class="sliderlabel">Distance <output id="gapValue">1.40</output><input id="gap" type="range" min="0.2" max="4" step="0.1" value="1.4"></label><label class="sliderlabel">Trace weight <output id="strokeValue">0.012</output><input id="stroke" type="range" min="0.004" max="0.06" step="0.002" value="0.012"></label><label class="sliderlabel">Drift <output id="scatterValue">1.0</output><input id="scatter" type="range" min="0" max="3" step="0.1" value="1"></label><label class="check"><input id="live" type="checkbox" checked> Let Blender follow these changes</label><button id="send" class="wide" disabled>Send into space ↗</button><button id="save" class="quiet wide" disabled>Keep this spatial memory</button><p id="bridgestatus" class="status" role="status">Open Blender with its MCP bridge running.</p></div></details></div></div><footer><div><span class="brand">TRACEABILITY</span><p>Words and gestures become visual affinities.<br>Fragments become a space between things.</p></div><details><summary>About this study / references</summary><p>Movement is measured through human keypoints and changes over time. An explicit artistic mapping suggests qualities such as openness, tenderness, longing or stillness. These are interpretive search directions, not detected emotions. CLIP compares those directions and observed body appearance with museum images. The web tunnel grows from the print. The catalogue fragment tools also offer editable SAM regions.</p><p>Literature informs the project and is separate from the image archive.</p><a href="/reference" target="_blank">Kinesthesia, Tactility, Affectivity ↗</a></details><span class="tiny">CLIP · YOLO pose · SAM · MediaPipe</span></footer></main>
+</div>
+<main id="studio" class="memory-screen" aria-labelledby="memory-screen-title" hidden>
+<header class="memory-screen-head">
+  <a id="memory-back" class="entry" href="/#print">← Back to search</a>
+  <h1 id="memory-screen-title" tabindex="-1">Spatial Memory</h1>
+  <a id="downloadPrint" class="entry" download="line-impression.png" hidden>Download PNG ↓</a>
+</header>
+<div id="spatialEmpty" class="memory-loading" role="status">
+  <p id="memory-progress">Generate a print to enter Spatial Memory.</p>
+</div>
 <div id="spatialReady" hidden>
-  <div class="spatial-source">
-    <img id="spatialPreview" alt="Current print from Step 03">
-    <div><strong>Current print from Step 03</strong><p id="spatialInput" class="tiny"></p></div>
+  <div class="memory-screen-nav">
+    <div class="trace-controls" role="group" aria-label="View the print">
+      <button id="memory-png-view" class="quiet" type="button" aria-pressed="true">Print</button>
+      <button id="memory-space-view" type="button" aria-pressed="false">Explore in 3D ↘</button>
+    </div>
+    <div class="memory-reading"><p id="spatialInput" class="tiny"></p>
+    <p id="memory-route-source" class="tiny" hidden></p></div>
   </div>
+  <figure id="memory-png-pane" class="memory-png-pane">
+    <img id="generatedPrint" alt="Generated line impression">
+  </figure>
+  <div id="memory-space-pane" hidden>
   <div id="dive-stage" class="dive-stage">
     <div class="dive-viewport">
       <canvas id="traceSpace" tabindex="0" aria-label="The current print in three dimensions. Drag to look. Use the arrow keys to move through it."></canvas>
@@ -91,5 +109,8 @@
     <a id="traceMovieDownload" class="entry" download hidden>Download Tracing Memories ↓</a>
   </div>
   <p id="traceMovieStatus" class="status" role="status"></p>
+  </div>
 </div>
-<details id="fragmentTools" class="fragment-tools"><summary>Catalogue fragment tools · SAM / MCP</summary><button id="connect" class="quiet wide" type="button">Connect Blender ↗</button><button id="study" class="quiet wide">Return to the original study</button><div id="selection"></div><div id="analysis" hidden><h3>Keep only a trace.</h3><p class="tiny">Separate the image into regions. Choose what stays and what disappears.</p><button id="analyze" class="quiet wide">Find fragments · SAM</button><p id="analysisstatus" class="status" role="status"></p><div id="analysisviews"></div><div id="fragments" class="fragments"></div></div><div class="translation"><h3>Between here and there.</h3><label class="sliderlabel">Distance <output id="gapValue">1.40</output><input id="gap" type="range" min="0.2" max="4" step="0.1" value="1.4"></label><label class="sliderlabel">Trace weight <output id="strokeValue">0.012</output><input id="stroke" type="range" min="0.004" max="0.06" step="0.002" value="0.012"></label><label class="sliderlabel">Drift <output id="scatterValue">1.0</output><input id="scatter" type="range" min="0" max="3" step="0.1" value="1"></label><label class="check"><input id="live" type="checkbox" checked> Let Blender follow these changes</label><button id="send" class="wide" disabled>Send into space ↗</button><button id="save" class="quiet wide" disabled>Keep this spatial memory</button><p id="bridgestatus" class="status" role="status">Open Blender with its MCP bridge running.</p></div></details></aside></div></div><footer><div><span class="brand">TRACEABILITY</span><p>Words and gestures become visual affinities.<br>Fragments become a space between things.</p></div><details><summary>About this study / references</summary><p>Movement is measured through human keypoints and changes over time. An explicit artistic mapping suggests qualities such as openness, tenderness, longing or stillness. These are interpretive search directions, not detected emotions. CLIP compares those directions and observed body appearance with museum images. The web tunnel grows from the print. The catalogue fragment tools also offer editable SAM regions.</p><p>Literature informs the project and is separate from the image archive.</p><a href="/reference" target="_blank">Kinesthesia, Tactility, Affectivity ↗</a></details><span class="tiny">CLIP · YOLO pose · SAM · MediaPipe</span></footer></main><div id="toast" role="alert" hidden></div><script type="module" src="/revision/app.js"></script></body></html>
+</main>
+
+<div id="toast" role="alert" hidden></div><script type="module" src="/revision/app.js"></script></body></html>

@@ -1,4 +1,4 @@
-import {artworkFragment, compose, extract, printCandidates, raster} from './contours.js';
+import {artworkFragment, compose, extract, printCandidates, raster, structureGuide} from './contours.js';
 import {mountDive} from './dive.js';
 
 const $=id=>document.getElementById(id);let csrf='',selected=null,analysis=null,results=[],limit=24,sent=false,styleTimer,bridgeBusy=false,study,searchSeq=0,inputMode=null,movementToken=null,lastReading=null,stream=null,capturing=false;
@@ -11,7 +11,7 @@ const settings=()=>({gap:+$('gap').value,stroke:+$('stroke').value,scatter:+$('s
 const motionSettings=()=>({query:$('query').value,use_words:$('usewords').checked,source:$('source').value,label:$('label').value,threshold:+$('threshold').value,limit});
 function showResults(d){$('expressionWorkspace').hidden=false;$('expressionFilters').hidden=false;results=d.items;renderPrintReading(d);$('resultcount').textContent=`${d.total} matches · ${results.length} shown`;$('querynote').textContent=d.input_mode==='movement'?`A ${d.movement.gesture.toLowerCase()} gesture suggests ${d.movement.mood.toLowerCase()}. These are artistic echoes, not detected feelings.`:(d.visual_query?`A visual reading of “${d.query}”. ${d.search_cues?.length ? `Search cues · ${d.search_cues.join(" / ")}` : "Results include catalogue matches and visual affinities."}`:'Browse selected museum images.');$('results').innerHTML=results.map((x,i)=>`<button class="card ${selected?.id===x.id?'selected':''}" data-result="${i}" aria-label="Inspect ${esc(x.title)}"><div class="imagewrap"><img src="${file(x.thumbnail||x.path)}" alt="${esc(x.title)}" loading="lazy"></div><div class="cardbody"><div class="tags"><span>${esc(x.source)}</span><span>${x.score!=null?x.score.toFixed(3):''}</span></div><h3>${esc(x.title)}</h3><p>${esc(x.creator)} ${esc(x.date)}</p></div></button>`).join('')||'<div class="empty">No echoes with these filters. Try a wider collection or lower the minimum closeness.</div>';$('more').hidden=d.total<=results.length;document.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>select(results[+b.dataset.result],true))}
 async function search(reset=true){if(inputMode==='movement'&&movementToken)return searchMovement(reset);if(reset){limit=24;clearPrintInput()}const ticket=++searchSeq;$('search').disabled=true;$('resultcount').textContent='Listening to the words…';try{const q=new URLSearchParams({query:$('query').value,source:$('source').value,kind:'image',diverse:'1',label:$('label').value,threshold:$('threshold').value,limit,interpret:$('localInterpretation').checked?'local':''});const d=await api('/api/search?'+q);if(ticket!==searchSeq)return;showResults(d)}catch(e){toast(e.message);$('resultcount').textContent='Try another expression.'}finally{if(ticket===searchSeq)$('search').disabled=false}}
-async function select(item,focus=false){selected=item;analysis=null;sent=false;$('save').disabled=true;$('analysis').hidden=false;$('send').disabled=true;$('analysisviews').innerHTML='';$('fragments').innerHTML='';$('analysisstatus').textContent='';$('analyze').disabled=false;$('selection').innerHTML=`<img class="selectedimg" src="${file(item.remote_image||item.path)}" alt="${esc(item.title)}"><h3>${esc(item.title)}</h3><p class="tiny">${esc(item.creator)} ${esc(item.date)}<br>${esc(item.source)} · ${esc(item.id)}</p>`;document.querySelectorAll('[data-result]').forEach(b=>b.classList.toggle('selected',results[+b.dataset.result].id===item.id));try{let a=await api('/api/analysis?id='+encodeURIComponent(item.id));if(a)renderAnalysis(a);else status('analysisstatus','Find its fragments, then choose which traces to keep.')}catch(e){status('analysisstatus',e.message,true)}if(focus&&window.innerWidth<760)$('studio').scrollIntoView({behavior:'smooth',block:'start'})}
+async function select(item,focus=false){if(focus) printLeadId=item.id;selected=item;analysis=null;sent=false;$('save').disabled=true;$('analysis').hidden=false;$('send').disabled=true;$('analysisviews').innerHTML='';$('fragments').innerHTML='';$('analysisstatus').textContent='';$('analyze').disabled=false;$('selection').innerHTML=`<img class="selectedimg" src="${file(item.remote_image||item.path)}" alt="${esc(item.title)}"><h3>${esc(item.title)}</h3><p class="tiny">${esc(item.creator)} ${esc(item.date)}<br>${esc(item.source)} · ${esc(item.id)}</p>`;document.querySelectorAll('[data-result]').forEach(b=>b.classList.toggle('selected',results[+b.dataset.result].id===item.id));try{let a=await api('/api/analysis?id='+encodeURIComponent(item.id));if(a)renderAnalysis(a);else status('analysisstatus','Find its fragments, then choose which traces to keep.')}catch(e){status('analysisstatus',e.message,true)}if(focus&&window.innerWidth<760)$('fragmentTools').scrollIntoView({behavior:'smooth',block:'start'})}
 function renderAnalysis(a){analysis=a;status('analysisstatus',`${a.mask_count} regions · ${a.width} × ${a.height}px. The full frame is preserved.`);$('analysisviews').innerHTML=`<div class="twoviews"><figure style="margin:0"><img src="${file(a.edges)}" alt="Full-frame edges"><figcaption class="tiny">Contour</figcaption></figure><figure style="margin:0"><img src="${file(a.overlay)}" alt="SAM regions"><figcaption class="tiny">Regions</figcaption></figure></div>`;$('fragments').innerHTML=a.fragments.map(f=>`<label class="frag"><input type="checkbox" value="${f.id}" ${f.default_selected?'checked':''} aria-label="Include fragment ${f.id}"><img src="${file(f.path)}" alt="Fragment ${f.id}"><small>TRACE ${String(f.id+1).padStart(2,'0')}</small></label>`).join('');$('send').disabled=false}
 function mode(m, revealPanel = true) {
   const words = m === 'words';
@@ -42,17 +42,11 @@ $('wordmode').onclick=()=>mode('words');
 $('movemode').onclick=()=>mode('movement');
 function revealLinkedWorkspace() {
   const target = location.hash.slice(1);
-  if (!['archive', 'print', 'studio'].includes(target)) return;
+  if (isMemoryRoute() || !['archive', 'print'].includes(target)) return;
   if ($('expressionWorkspace').hidden) mode('words', false);
   $(target).scrollIntoView({block:'start', behavior:'instant'});
 }
 window.addEventListener('hashchange', revealLinkedWorkspace);
-$('continueSpatial').addEventListener('click', event => {
-  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  if (location.hash !== '#studio') history.pushState(null, '', '#studio');
-  revealLinkedWorkspace();
-});
 $('searchform').onsubmit=e=>{e.preventDefault();search()};document.querySelectorAll('[data-query]').forEach(b=>b.onclick=()=>{$('query').value=b.dataset.query;inputMode='words';search()});['source','label'].forEach(id=>$(id).onchange=()=>search());$('threshold').oninput=()=>{$('thresholdValue').textContent=(+$('threshold').value).toFixed(2)};$('threshold').onchange=()=>search();$('more').onclick=()=>{limit+=24;search(false)};$('study').onclick=()=>select(study,true);
 $('analyze').onclick=async()=>{if(!selected)return;let id=selected.id;$('analyze').disabled=true;status('analysisstatus','Finding the image’s regions…');try{let d=await api('/api/analyze',{id});const poll=async()=>{let j=await api('/api/job?id='+d.job);if(j.state==='running')return setTimeout(()=>poll().catch(fail),700);if(j.state==='error')throw Error(j.error);if(selected?.id===id)renderAnalysis(j.analysis);$('analyze').disabled=false};const fail=e=>{status('analysisstatus',e.message,true);$('analyze').disabled=false};await poll()}catch(e){status('analysisstatus',e.message,true);$('analyze').disabled=false}};
 $('connect').onclick=async()=>{$('connect').disabled=true;try{await api('/api/blender/status');status('bridgestatus','Blender is listening. Choose a fragment and give it space.');$('connect').textContent='Blender connected ✓'}catch(e){status('bridgestatus','Open Blender → Preferences → MCP → Start MCP Server. '+e.message,true);$('connect').textContent='Connect Blender ↗'}finally{$('connect').disabled=false}};
@@ -82,6 +76,109 @@ requestAnimationFrame(draw);
 let printReading = null;
 let printing = false;
 let printUrl = null;
+let printLeadId = null;
+let memoryPane = 'print';
+const memoryHref = '/?view=memory';
+
+function isMemoryRoute() {
+  return new URLSearchParams(location.search).get('view') === 'memory';
+}
+
+function showMemoryPane(pane, focus = false) {
+  memoryPane = pane;
+  const explore = pane === 'space';
+  $('memory-png-pane').hidden = explore;
+  $('memory-space-pane').hidden = !explore;
+  $('memory-png-view').setAttribute('aria-pressed', String(!explore));
+  $('memory-space-view').setAttribute('aria-pressed', String(explore));
+  $('memory-route-source').hidden = !explore || !$('memory-route-source').textContent;
+  dive.setVisible(explore && isMemoryRoute() && !$('spatialReady').hidden);
+  if (focus && explore) $('traceSpace').focus({preventScroll:true});
+}
+
+function syncMemoryRoute(focus = false) {
+  const open = isMemoryRoute();
+  $('traceability-home').hidden = open;
+  $('studio').hidden = !open;
+  document.documentElement.classList.toggle('memory-open', open);
+  showMemoryPane(memoryPane);
+  if (open && focus) {
+    window.scrollTo({top:0, behavior:'instant'});
+    $('memory-screen-title').focus({preventScroll:true});
+  }
+}
+
+function openMemory() {
+  if (!isMemoryRoute()) history.pushState({memoryFromSearch:true}, '', memoryHref);
+  syncMemoryRoute(true);
+}
+
+function requestPrintStore(mode, operation) {
+  let key;
+  try {
+    key = sessionStorage.getItem('traceability-print');
+    if (!key) {
+      key = crypto.randomUUID();
+      sessionStorage.setItem('traceability-print', key);
+    }
+  } catch {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open('TRACEABILITY', 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore('prints');
+    opening.onerror = () => reject(opening.error);
+    opening.onsuccess = () => {
+      const db = opening.result;
+      const tx = db.transaction('prints', mode);
+      const result = operation(tx.objectStore('prints'), key);
+      tx.oncomplete = () => { db.close(); resolve(result.result); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+
+function loadingMemory(message) {
+  $('spatialEmpty').hidden = false;
+  $('spatialReady').hidden = true;
+  $('downloadPrint').hidden = true;
+  $('memory-progress').textContent = message;
+  dive.setVisible(false);
+}
+
+function presentPrint({png, sources, strokes, guide, label}, pane = 'print') {
+  if (printUrl) URL.revokeObjectURL(printUrl);
+  printUrl = URL.createObjectURL(png);
+  $('spatialInput').textContent = `${label} · ${sources.length} artworks`;
+  $('memory-route-source').textContent = guide?.title ? 'Route follows ' + guide.title : '';
+  $('spatialEmpty').hidden = true;
+  $('spatialReady').hidden = false;
+  $('continueSpatial').hidden = false;
+  $('generatedPrint').src = printUrl;
+  $('downloadPrint').href = printUrl;
+  $('downloadPrint').hidden = false;
+  dive.load(strokes, sources, guide);
+  renderSpatialSources(sources);
+  $('generatePrint').textContent = 'Regenerate print';
+  status('printStatus',`Print and tunnel ready · ${sources.length} artworks.`);
+  showMemoryPane(pane);
+}
+
+async function restorePrint() {
+  if (printUrl || printing) return;
+  loadingMemory('Opening your spatial memory…');
+  try {
+    const stored = await requestPrintStore('readonly', (store, key) => store.get(key));
+    if (stored && !printUrl && !printing && isMemoryRoute()) {
+      presentPrint(stored);
+      return;
+    }
+  } catch {
+    // Storage may be disabled. The current tab can still display a new print.
+  }
+  if (!printUrl && !printing && isMemoryRoute()) loadingMemory('Return to the workbench and generate a print to begin.');
+}
+
 const dive = mountDive({
   releaseExpressionCamera() {
     if (capturing) throw Error('Finish the current movement capture first.');
@@ -97,6 +194,7 @@ function syncPrintButtons() {
 }
 function clearPrintInput() {
   printReading = null;
+  printLeadId = null;
   if (printUrl) URL.revokeObjectURL(printUrl);
   printUrl = null;
   dive.clear();
@@ -105,13 +203,10 @@ function clearPrintInput() {
   $('continueSpatial').hidden = true;
   $('spatialEmpty').hidden = false;
   $('spatialReady').hidden = true;
-  $('spatialPreview').removeAttribute('src');
   $('spatialInput').textContent = '';
   $('printInput').textContent = '';
   $('downloadPrint').hidden = true;
-  $('generatedPrint').hidden = true;
   $('generatedPrint').removeAttribute('src');
-  $('printPlaceholder').hidden = false;
   $('generatePrint').textContent = 'Generate print';
   status('printStatus', '');
   syncPrintButtons();
@@ -140,20 +235,25 @@ async function traceArtwork(item) {
     art:{title:item.title, museum:item.source, url:item.source_url,
       creator:item.creator, date:item.date, image, fragment:artworkFragment(source, strokes)},
     strokes,
+    guide:structureGuide(source, strokes, item),
   };
 }
 
-async function generatePrint(fromInput=false) {
+async function generatePrint() {
   if (printing || !printReading) return;
   const reading = printReading;
-  const candidates = printCandidates(results).slice(0, 15);
-  if (fromInput) $('print').scrollIntoView({behavior:'smooth'});
+  const ranked = printCandidates(results);
+  const lead = ranked.find(item => item.id === printLeadId);
+  const candidates = (lead ? [lead, ...ranked.filter(item => item.id !== lead.id)] : ranked).slice(0, 15);
+  const label = $('printInput').textContent;
   if (candidates.length < 2) {
     status('printStatus','Find at least two matching artworks to make a print.',true);
     return;
   }
   printing = true;
   syncPrintButtons();
+  openMemory();
+  loadingMemory('Tracing and layering the museum works…');
   status('printStatus','Tracing and layering the museum works…');
   const movement = reading.mode === 'movement' ? lastReading : null;
   try {
@@ -171,24 +271,14 @@ async function generatePrint(fromInput=false) {
     if (printReading !== reading) return;
     if (strokes.length < 4) throw Error('The PNG has too few readable contours. Try generating the print again.');
 
-    if (printUrl) URL.revokeObjectURL(printUrl);
-    printUrl = URL.createObjectURL(png);
-    $('spatialPreview').src = printUrl;
-    $('spatialInput').textContent = `${$('printInput').textContent} · ${sources.length} artworks`;
-    $('spatialEmpty').hidden = true;
-    $('spatialReady').hidden = false;
-    dive.load(strokes, sources);
-    renderSpatialSources(sources);
-    $('continueSpatial').hidden = false;
-    $('generatedPrint').src = printUrl;
-    $('generatedPrint').hidden = false;
-    $('printPlaceholder').hidden = true;
-    $('downloadPrint').href = printUrl;
-    $('downloadPrint').hidden = false;
-    $('generatePrint').textContent = 'Regenerate print';
-    status('printStatus',`Print and tunnel ready · ${sources.length} artworks.`);
+    const memory = {png, sources, strokes, guide:artworks[0].guide, label};
+    presentPrint(memory);
+    requestPrintStore('readwrite', (store, key) => store.put(memory, key)).catch(() => {});
   } catch (error) {
-    if (printReading === reading) status('printStatus', error.message, true);
+    if (printReading === reading) {
+      loadingMemory(error.message + ' Return to the workbench to try again.');
+      status('printStatus', error.message, true);
+    }
   } finally {
     printing = false;
     syncPrintButtons();
@@ -217,7 +307,35 @@ function renderSpatialSources(sources) {
 }
 
 $('generatePrint').onclick = () => generatePrint();
-$('wordPrint').onclick = $('motionPrint').onclick = () => generatePrint(true);
+$('wordPrint').onclick = $('motionPrint').onclick = () => generatePrint();
+
+$('memory-png-view').onclick = () => showMemoryPane('print');
+$('memory-space-view').onclick = () => showMemoryPane('space', true);
+for (const id of ['open-memory', 'continueSpatial']) {
+  $(id).onclick = event => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    openMemory();
+    restorePrint();
+  };
+}
+$('memory-back').onclick = event => {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (history.state?.memoryFromSearch) history.back();
+  else {
+    history.replaceState(null, '', '/#print');
+    syncMemoryRoute();
+    revealLinkedWorkspace();
+  }
+};
+window.addEventListener('popstate', () => {
+  syncMemoryRoute(isMemoryRoute());
+  if (isMemoryRoute()) restorePrint();
+  else revealLinkedWorkspace();
+});
+syncMemoryRoute(isMemoryRoute());
+if (isMemoryRoute()) restorePrint();
 
 function startThoughtAnimation() {
   const canvas = $('thoughtCanvas');

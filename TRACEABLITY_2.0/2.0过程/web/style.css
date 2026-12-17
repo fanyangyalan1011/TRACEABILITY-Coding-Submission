@@ -72,3 +72,62 @@
 .memory-detail img { display: block; width: 100%; height: auto; }
 .memory-detail p, .memory-detail h3 { margin: 0 0 .52rem; }
 .memory-detail button { display: block; margin-top: .55rem; }
+
+html.memory-open { scroll-behavior: auto; }
+body:has(.memory-screen:not([hidden])) { background: #0b1015; }
+.memory-screen {
+  margin: 0;
+  min-height: 100svh;
+  max-width: none;
+  padding: 1rem clamp(.7rem, 2.4vw, 2.4rem) 2.6rem;
+}
+.memory-screen-head, .memory-screen-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem 1rem;
+}
+.memory-screen-head { border-bottom: 1px solid #ffffff32; padding: 0 0 .65rem; }
+.memory-screen-head h1 { font-size: clamp(1.35rem, 3.8vw, 2.8rem); margin: 0; }
+.memory-screen-nav { padding: .65rem 0; }
+.memory-screen-nav .trace-controls, .memory-screen-nav p { margin: 0; }
+.memory-reading { max-width: min(100%, 40ch); }
+.memory-loading { min-height: 64svh; display: grid; place-items: center; text-align: center; }
+.memory-png-pane {
+  display: grid;
+  place-items: center;
+  min-height: 67svh;
+  margin: 0;
+  background: #11171e;
+  padding: .55rem;
+}
+.memory-png-pane img { width: auto; max-width: 100%; height: auto; max-height: 78svh; display: block; }
+.memory-screen .dive-stage { margin-top: 0; }
+.memory-screen #traceSpace { height: max(410px, calc(100svh - 12.6rem)); }
+.memory-screen .dive-projecting #traceSpace { height: 100%; }
+.memory-screen .memory-detail { max-width: 52rem; }
+@media (max-width: 650px) {
+  .memory-screen #traceSpace { height: max(290px, calc(100svh - 15rem)); }
+  .memory-screen .dive-projecting #traceSpace { height: 100%; }
+  .memory-screen-head h1 { order: -1; flex-basis: 100%; }
+}
+
+@media (min-width: 960px) {
+  .memory-screen .dive-stage:not(.dive-projecting) { position: relative; }
+  .memory-screen .dive-stage:not(.dive-projecting) .dive-controls {
+    position: absolute;
+    inset: auto 0 0;
+    margin: 0;
+    padding: .55rem .75rem .4rem;
+    background: #0b1015eb;
+  }
+  .memory-screen .dive-stage:not(.dive-projecting) #dive-status {
+    position: absolute;
+    inset: auto .75rem 3.85rem;
+    margin: 0;
+    pointer-events: none;
+    text-shadow: 0 1px 5px #080b0e;
+  }
+  .memory-screen .dive-stage:not(.dive-projecting) #memory-discover { bottom: 5.1rem; }
+}

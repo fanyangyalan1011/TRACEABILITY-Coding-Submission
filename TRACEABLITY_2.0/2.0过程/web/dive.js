@@ -18,6 +18,8 @@ export function mountDive({releaseExpressionCamera}) {
   const windows = new Map();
   const keys = new Set();
   let current = [];
+  let guide = null;
+  let visible = false;
   let sources = [];
   let anchors = [];
   let target = null;
@@ -66,7 +68,7 @@ export function mountDive({releaseExpressionCamera}) {
   }
 
   function sendPrint() {
-    channel?.postMessage({type:'print', strokes:current, anchors});
+    channel?.postMessage({type:'print', strokes:current, anchors, guide});
   }
 
   if (channel) {
@@ -182,11 +184,11 @@ export function mountDive({releaseExpressionCamera}) {
         releaseExpressionCamera();
         if (mode === 'pose') {
           await camera.enableGestures();
-          if (!current.length) return;
+          if (!current.length || !visible) return;
           gestures = true;
         } else {
           await camera.start();
-          if (!current.length) return;
+          if (!current.length || !visible) return;
           room = true;
         }
       } catch (error) {
@@ -359,7 +361,7 @@ export function mountDive({releaseExpressionCamera}) {
   }
 
   function animate(now) {
-    if (!current.length) return;
+    if (!current.length || !visible) return;
     const dt = Math.min((now - (previousFrame || now)) / 1000, .055);
     previousFrame = now;
     if (gestures && now - lastPose > 85) {
@@ -414,11 +416,28 @@ export function mountDive({releaseExpressionCamera}) {
   }
 
   return {
+    setVisible(value) {
+      if (visible === value) return;
+      visible = value;
+      cancelAnimationFrame(animation);
+      previousFrame = 0;
+      if (visible && current.length) animation = requestAnimationFrame(animate);
+      else {
+        target = null;
+        keys.clear();
+        setMoving(false);
+        gestures = room = false;
+        camera.stop();
+        setCameraButtons();
+        roomTarget = initialRoom;
+      }
+    },
     clear() {
       cancelAnimationFrame(animation);
       current = [];
       sources = [];
       anchors = [];
+      guide = null;
       target = null;
       nearby = null;
       find('memory-discover').hidden = true;
@@ -433,7 +452,7 @@ export function mountDive({releaseExpressionCamera}) {
       clearClip();
       sendPrint();
     },
-    load(strokes, artworks) {
+    load(strokes, artworks, structure) {
       cancelAnimationFrame(animation);
       clearClip();
       setMoving(false);
@@ -443,14 +462,15 @@ export function mountDive({releaseExpressionCamera}) {
       anchors = sources.map(({color, fragment}) => ({color, lines:fragment.lines}));
       target = null;
       closeMemory();
-      tunnel.load(strokes, anchors);
+      guide = structure;
+      tunnel.load(strokes, anchors, guide);
       tunnel.resetView();
       refreshDiscovery();
       find('dive-overview').setAttribute('aria-pressed','true');
       previousFrame = speed = impulse = 0;
       setStatus(overviewHelp);
       sendPrint();
-      animation = requestAnimationFrame(animate);
+      if (visible) animation = requestAnimationFrame(animate);
     },
   };
 }
@@ -465,7 +485,7 @@ export function mountWall(side) {
   if (channel) {
     channel.onmessage = ({data}) => {
       if (data?.type === 'print') {
-        tunnel.load(data.strokes, data.anchors || []);
+        tunnel.load(data.strokes, data.anchors || [], data.guide);
         notice.hidden = Boolean(data.strokes.length);
       } else if (data?.type === 'position') {
         position = {...data, received:performance.now()};

@@ -387,3 +387,76 @@ export function artworkFragment(image, strokes) {
   lines.sort((a, b) => b.length - a.length);
   return {image:canvas.toDataURL('image/jpeg', .88), lines:lines.slice(0, 35)};
 }
+
+export function structureGuide({width, height}, strokes, item = {}) {
+  const size = Math.max(width, height);
+  const halfX = width / size / 2;
+  const halfY = height / size / 2;
+  const extent = Math.max(halfX * .83, .025);
+  const count = 9;
+  const bands = Array.from({length:count}, () => new Float32Array(15));
+  const points = strokes.flatMap(stroke => stroke.points);
+  const description = [item.title, item.object_type, item.ml_label].filter(Boolean).join(' ');
+  const figure = /\b(body|figure|human|person|sculpture|statue|portrait|anatomy|dancer|nude)\b/i.test(description);
+  const furniture = /\b(chair|seat|table|desk|cabinet|stool|bench|stand|furniture)\b/i.test(description);
+  const kind = figure ? 'figure' : furniture ? 'furniture' : 'contour';
+
+  for (const [x, y] of points) {
+    if (Math.abs(x) > extent || Math.abs(y) > halfY * .88) continue;
+    const row = clamp(Math.floor((halfY * .88 - y) / (halfY * 1.76) * count), 0, count - 1);
+    const col = clamp(Math.round((x / extent + 1) * 7), 0, 14);
+    bands[row][col]++;
+  }
+
+  // Follow connected ink from low to high. A well-supported adjacent stroke can
+  // pull the track sideways. A distant unrelated stroke cannot cause a turn.
+  const parents = bands.map(() => new Uint8Array(15));
+  let scores = new Float32Array(15);
+  for (const [i, row] of bands.entries()) {
+    const next = new Float32Array(15);
+    for (let j = 0; j < row.length; j++) {
+      let best = -Infinity;
+      let prev = j;
+      for (let k = Math.max(0, j - 3); k <= Math.min(14, j + 3); k++) {
+        const score = scores[k] - .49 * (j - k) ** 2;
+        if (score > best) { best = score; prev = k; }
+      }
+      const support = row[j] + .35 * ((row[j - 1] || 0) + (row[j + 1] || 0));
+      next[j] = best + Math.log1p(support) - Math.abs(j - 7) * .045;
+      parents[i][j] = prev;
+    }
+    scores = next;
+  }
+  let col = scores.indexOf(Math.max(...scores));
+  const waypoints = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const y = halfY * .80 * (1 - 2 * (i + .5) / count);
+    waypoints.unshift({x:extent * (col - 7) / 7, y});
+    col = parents[i][col];
+  }
+
+  // A supported row can continue across a tabletop or a visible outstretched limb.
+  // Use connected neighbouring ink as the evidence for this extra segment.
+  const crossSections = [];
+  for (let row = 4; row < count; row++) {
+    const guide = waypoints[row];
+    const middle = clamp(Math.round((guide.x / extent + 1) * 7), 0, 14);
+    for (const direction of [-1, 1]) {
+      let stop = middle;
+      for (let i = middle + direction; i >= 0 && i < 15; i += direction) {
+        if (bands[row][i] + (bands[row][i + direction] || 0) < 3) break;
+        stop = i;
+      }
+      if (Math.abs(stop - middle) >= 3) crossSections.push({row, stop, span:Math.abs(stop - middle)});
+    }
+  }
+  if ((figure || furniture) && crossSections.length) {
+    const turn = crossSections.sort((a, b) => b.span - a.span || b.row - a.row)[0];
+    waypoints.splice(turn.row + 1);
+    const start = waypoints.at(-1);
+    const end = extent * (turn.stop - 7) / 7;
+    const mid = (start.x + end) / 2;
+    waypoints.push({x:mid, y:start.y}, {x:end, y:start.y});
+  }
+  return {kind, title:item.title || '', waypoints, paths:strokes.map(stroke => stroke.points)};
+}

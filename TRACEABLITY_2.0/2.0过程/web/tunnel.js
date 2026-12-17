@@ -16,12 +16,54 @@ const unit = vector => {
   return vector.map(value => value / norm);
 };
 
-function route(z) {
-  const phase = z * tau / length;
-  return [5.9 * Math.sin(phase) + 2.4 * Math.sin(phase * 2), 4.5 * Math.sin(phase + .45), z];
+const depthTiers = 8;
+const inkBands = 14;
+
+function route(z, guide) {
+  const waypoints = guide?.waypoints;
+  if (!waypoints?.length) return [0, 0, z];
+  const phase = mod(z, length) / length;
+  const count = waypoints.length;
+  const i = phase < .78 ? phase / .78 * (count - 1) : count - 1 + (phase - .78) / .22;
+  const index = Math.min(count - 1, Math.floor(i));
+  const start = waypoints[index], end = waypoints[(index + 1) % count];
+  const t = i - index;
+  const smooth = t * t * (3 - 2 * t);
+  return [(start.x + (end.x - start.x) * smooth) * 42,
+    (start.y + (end.y - start.y) * smooth) * 35, z];
 }
 
-function makeVolume(strokes) {
+export function depthInk(distance) {
+  const z = Math.max(1.5, distance);
+  return {
+    opacity:.94 * Math.exp(-z / 35) + .014,
+    width:.55 + 1.07 * Math.exp(-z / 24),
+  };
+}
+
+function structuralLines(guide) {
+  if (!guide?.paths.length) return [];
+  const forms = [];
+  for (const [i, anchor] of guide.waypoints.entries()) {
+    const z = 5 + i / Math.max(1, guide.waypoints.length - 1) * (length * .78 - 5);
+    const [cx, cy] = route(z, guide);
+    const side = i % 3 === 1 ? -1 : 1;
+    const nearby = guide.paths.filter(path => {
+      const [x,y] = path[Math.floor(path.length / 2)];
+      return Math.hypot(x - anchor.x, y - anchor.y) < .24;
+    }).sort((a, b) => b.length - a.length).slice(0, 17);
+    for (const path of nearby) {
+      const points = path.map(([x,y]) => {
+        const shiftX = x - anchor.x, shiftY = y - anchor.y;
+        return [cx + side * 8.9 + shiftX * 25, cy + shiftY * 23, z + shiftX * 25 + shiftY * 10];
+      });
+      forms.push({points, center:points[Math.floor(points.length / 2)], band:13});
+    }
+  }
+  return forms;
+}
+
+function makeVolume(strokes, guide) {
   const volume = [];
   for (const [i, stroke] of strokes.entries()) {
     const {hue, accent} = displayInk(stroke.color);
@@ -38,7 +80,7 @@ function makeVolume(strokes) {
         let x = px * 83 * aperture + dx;
         let y = py * 76 * aperture + dy;
         const pz = z + px * 13 + py * 7;
-        const [cx, cy] = route(pz);
+        const [cx, cy] = route(pz, guide);
         const radius = Math.hypot(x - cx, y - cy);
         const clearance = 6.5 + 1.35 * Math.sin(pz * .22);
         if (radius < clearance) {
@@ -51,7 +93,7 @@ function makeVolume(strokes) {
       volume.push({points, center:points[Math.floor(points.length / 2)], band:accent ? band : 12});
     }
   }
-  return volume;
+  return [...volume, ...structuralLines(guide)];
 }
 
 function cropDepth(z) {
@@ -71,15 +113,17 @@ export class Tunnel {
     this.transition = 0;
     this.room = defaultRoom.slice();
     this.volume = [];
+    this.guide = null;
     this.memories = [];
   }
 
-  load(strokes, fragments = []) {
-    this.volume = makeVolume(strokes);
+  load(strokes, fragments = [], guide = null) {
+    this.guide = guide;
+    this.volume = makeVolume(strokes, guide);
     this.memories = fragments.map((fragment, i) => {
       const z = 13 + (length - 24) * (i + .55) / fragments.length;
       const side = i % 2 ? 1 : -1;
-      const [x, y] = route(z);
+      const [x, y] = route(z, this.guide);
       return {...fragment, index:i, x:x + side * (7.4 + i % 3), y:y + (i % 3 - 1) * 3.3, z};
     });
   }
@@ -117,8 +161,8 @@ export class Tunnel {
     const memory = this.memories[index];
     if (!memory) return;
     const z = mod(this.depth - entrance, length);
-    const eye = route(z);
-    const base = unit(subtract(route(z + 15), eye));
+    const eye = route(z, this.guide);
+    const base = unit(subtract(route(z + 11, this.guide), eye));
     const projectedZ = memory.z + length * Math.round((z - memory.z) / length);
     const ahead = unit(subtract([memory.x, memory.y, projectedZ], eye));
     const yaw = Math.atan2(ahead[0], ahead[2]) - Math.atan2(base[0], base[2]);
@@ -156,8 +200,8 @@ export class Tunnel {
     const travel = this.depth - entrance;
     const localDepth = travel < 0 ? travel : mod(travel, length);
     const t = wall === 0 ? this.transition : (this.inside ? 1 : 0);
-    const inner = route(localDepth);
-    const aim = route(localDepth + 15);
+    const inner = route(localDepth, this.guide);
+    const aim = route(localDepth + 11, this.guide);
     const base = unit(subtract(aim, inner));
     const innerYaw = Math.atan2(base[0], base[2]) + this.yaw + wall * 1.13;
     const innerPitch = Math.asin(base[1]) + this.pitch;
@@ -196,7 +240,7 @@ export class Tunnel {
     const halfW = w / 2, halfH = h / 2;
     const relative = (point, offset) => [point[0] - position[0], point[1] - position[1], point[2] + offset - position[2]];
     const onScreen = (v, z) => [halfW + dot(v, right) * focal / z, halfH + dot(v, down) * focal / z];
-    const groups = Array.from({length:52}, () => []);
+    const groups = Array.from({length:depthTiers * inkBands}, () => []);
     const shifts = t > .92 && this.depth >= entrance ? [-length, 0, length] : [0];
     // Depth buckets batch strokes without averaging away the gaps between them.
     for (const offset of shifts) {
@@ -208,20 +252,30 @@ export class Tunnel {
         if (z < 1.8 || z > 280) continue;
         const [x, y] = onScreen(v, z);
         if (x < -95 || x > w + 95 || y < -95 || y > h + 95) continue;
-        const tier = t < .55 ? clamp(Math.floor((z - 100) / 37), 0, 3) : clamp(Math.floor(z / 24), 0, 3);
-        groups[tier * 13 + line.band].push({points:line.points, offset});
+        const tier = t < .45 ? clamp(Math.floor((z - 92) / 23), 0, depthTiers - 1)
+          : clamp(Math.floor(z / 13), 0, depthTiers - 1);
+        groups[tier * inkBands + line.band].push({points:line.points, offset});
       }
     }
     const ambientHue = mod(Math.atan2(Math.sqrt(3) * (room[1] - room[2]), 2 * room[0] - room[1] - room[2]) * 180 / Math.PI, 360);
     for (let i = groups.length - 1; i >= 0; i--) {
       if (!groups[i].length) continue;
-      const tier = Math.floor(i / 13);
-      const band = i % 13;
+      const tier = Math.floor(i / inkBands);
+      const band = i % inkBands;
       const accent = band < 12;
-      ctx.strokeStyle = accent ? `hsl(${band * 30} 43% ${t < .55 ? 77 : 79}%)`
-        : `hsl(${ambientHue} ${t < .55 ? 11 : 16}% ${t < .55 ? 83 : 75}%)`;
-      ctx.globalAlpha = (accent ? [.66,.49,.35,.23] : [.49,.34,.215,.105])[tier] * (.90 + t * .10);
-      ctx.lineWidth = (accent ? 1.04 : .76) * (1 + .45 * t) * (1 - .11 * tier);
+      const contour = band === 13;
+      const shading = depthInk(tier * 13 + 5);
+      if (t < .45) {
+        ctx.strokeStyle = accent ? `hsl(${band * 30} 43% 78%)` : `hsl(${ambientHue} 11% 83%)`;
+        ctx.globalAlpha = (.46 - tier * .047) * (contour ? .77 : 1);
+        ctx.lineWidth = accent ? 1 : .75;
+      } else {
+        ctx.strokeStyle = contour ? '#edddbc' : accent
+          ? `hsl(${band * 30} 49% ${80 - tier * 3}%)`
+          : `hsl(${ambientHue} 17% ${80 - tier * 5}%)`;
+        ctx.globalAlpha = shading.opacity * (contour ? .98 : accent ? .75 : .53);
+        ctx.lineWidth = shading.width * (contour ? 1.20 : accent ? .93 : .76);
+      }
       ctx.beginPath();
       for (const {points, offset} of groups[i]) {
         let pen = false;

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {extract, paper, printCandidates} from '../web/contours.js';
+import {extract, paper, printCandidates, structureGuide} from '../web/contours.js';
 import {StrokeReader} from '../web/camera.js';
-import {Tunnel} from '../web/tunnel.js';
+import {depthInk, Tunnel} from '../web/tunnel.js';
 
 function linePrint() {
   const width = 144, height = 144;
@@ -133,4 +133,34 @@ test('finds artwork fragments on the passage and resets to the whole print', () 
   tunnel.resetView();
   assert.equal(tunnel.nearbyMemory(), null);
   assert.equal(tunnel.depth, 0);
+});
+
+test('the closest contours are brighter and wider than distant ink', () => {
+  const levels = [4, 13, 26, 54, 90].map(depthInk);
+  for (let i = 1; i < levels.length; i++) {
+    assert.ok(levels[i].opacity < levels[i - 1].opacity);
+    assert.ok(levels[i].width < levels[i - 1].width);
+  }
+});
+
+test('the lead artwork can guide an ascent along a table leg and across its surface', () => {
+  const vertical = {points: Array.from({length:80}, (_, i) => [-.18, .42 - i * .01])};
+  const surface = {points: Array.from({length:75}, (_, i) => [-.18 + i * .008, -.30])};
+  const table = structureGuide({width:440, height:440}, [vertical, surface], {title:'Side table'});
+  assert.equal(table.kind, 'furniture');
+  assert.ok(table.waypoints[0].y > table.waypoints.at(-1).y);
+  assert.ok(table.waypoints[0].x < 0);
+  assert.ok(table.waypoints.at(-1).x > table.waypoints[0].x + .15);
+  assert.equal(table.waypoints.at(-1).y, table.waypoints.at(-2).y);
+  const figure = structureGuide({width:440, height:440}, [vertical, surface], {object_type:'Figure'});
+  assert.equal(figure.kind, 'figure');
+  const tunnel = new Tunnel({getContext:() => ({})});
+  tunnel.load([], [], table);
+  tunnel.transition = 1;
+  tunnel.inside = true;
+  tunnel.depth = 25;
+  const start = tunnel.pose(0).position;
+  tunnel.depth = 98;
+  const end = tunnel.pose(0).position;
+  assert.ok(end[1] < start[1]);
 });
